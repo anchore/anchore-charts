@@ -71,7 +71,7 @@ It will remove kubernetes objects which are not removed by a helm delete. Pass t
 Without it, a re-install into the same namespace reuses the TLS certificate and APIService left behind, as long as they are still valid.
 
 Only one release of this chart can run per cluster: the `v1beta1.admission.anchore.io` APIService it registers is cluster-scoped.
-If another release is still serving it, the install fails with a message telling you to uninstall that release or run
+If another release is still installed (its Service still exists, even if it is currently unhealthy), the install fails with a message telling you to uninstall that release or run
 `kubectl delete apiservice v1beta1.admission.anchore.io`.
 
 ## Image Registry
@@ -222,8 +222,8 @@ Previous chart versions generated the admission controller's self-signed CA only
 - **New values** `initCa.caDays` (default 3650) and `initCa.certDays` (default 3650) parameterize the CA and leaf validity. Fresh installs now get a 10-year CA by default instead of 1 year, so new installs do not hit the recurring 1-year outage even without opting into rotation.
 - **New value** `initCa.renewBeforeDays` (default 30) controls the renewal window used by the reuse check on install and, with `rotateOnUpgrade`, on upgrade.
 - **Reinstalls reuse healthy certs.** The TLS Secret and APIService are created with `kubectl apply`, so `helm uninstall` leaves them behind. On install the Job now reuses them when they still belong to this release and verify end to end, instead of always minting new ones; anything missing, expired, or mismatched is regenerated.
-- **One release per cluster is enforced.** The `v1beta1.admission.anchore.io` APIService name is cluster-wide. If it still routes to another release's live Service, the init-ca Job fails with a message instead of taking it over. Uninstall the other release, or remove the APIService explicitly with `kubectl delete apiservice v1beta1.admission.anchore.io`, then retry. An APIService left pointing at a Service that no longer exists is replaced automatically.
-- **No new RBAC.** The existing init-ca Role/ClusterRole already covered the `get`/`patch` on `secrets`, `apiservices`, and `validatingwebhookconfigurations` the rotation flow needs. The unused `deployments` entry in the init-ca Role was removed; it named the core API group, where Deployments do not exist, so it never granted anything.
+- **One release per cluster is enforced.** The `v1beta1.admission.anchore.io` APIService name is cluster-wide. If it still routes to another release's Service, the init-ca Job fails with a message instead of taking it over - even if that release is currently unhealthy, since an unavailable APIService does not mean the release is gone. It also refuses if it cannot check whether that Service exists. Uninstall the other release, or remove the APIService explicitly with `kubectl delete apiservice v1beta1.admission.anchore.io`, then retry. An APIService left pointing at a Service that no longer exists is replaced automatically.
+- **RBAC.** The init-ca ClusterRole gains read-only `get` on `services`, used only to check whether the Service behind an existing APIService still exists (it may be in another namespace). The existing `get`/`patch` on `secrets`, `apiservices`, and `validatingwebhookconfigurations` already covered the rotation flow. The unused `deployments` entry in the init-ca Role was removed; it named the core API group, where Deployments do not exist, so it never granted anything.
 
 **Upgrading from 0.9.x (default behavior):**
 

@@ -100,18 +100,23 @@ data:
 
     if CURRENT_TARGET=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.service.namespace}/{.spec.service.name}' 2>/dev/null); then
       if [ "$CURRENT_TARGET" != "$APISERVICE_TARGET" ]; then
-        # The APIService name is cluster-wide. If it still routes to another
-        # release's live Service, taking it over would break that release, so
-        # stop and make the operator choose. A stale one (its Service is gone)
-        # is useless and is simply replaced below.
-        CURRENT_AVAILABLE=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null || true)
-        if [ "$CURRENT_AVAILABLE" = "True" ]; then
+        # The APIService name is cluster-wide. If its Service still exists, the
+        # other release is still installed - possibly just unhealthy for the
+        # moment, which also reports Available=False - and taking it over would
+        # silently cut that release off, so stop and make the operator choose.
+        # Only a Service that is gone (release uninstalled, namespace deleted)
+        # marks the APIService as stale; anything we cannot confirm is refused.
+        if ! CURRENT_SERVICE=$(kubectl -n "${CURRENT_TARGET%%/*}" get service "${CURRENT_TARGET#*/}" --ignore-not-found -o name); then
+          echo "ERROR: could not check whether Service '$CURRENT_TARGET' behind APIService $APISERVICE_NAME still exists; refusing to take it over."
+          exit 1
+        fi
+        if [ -n "$CURRENT_SERVICE" ]; then
           echo "ERROR: APIService $APISERVICE_NAME is in use by '$CURRENT_TARGET', not '$APISERVICE_TARGET'."
           echo "Only one admission controller release per cluster can own it. Uninstall the other release, or remove it explicitly with:"
           echo "  kubectl delete apiservice $APISERVICE_NAME"
           exit 1
         fi
-        echo "APIService $APISERVICE_NAME points at unavailable '$CURRENT_TARGET'; replacing it."
+        echo "APIService $APISERVICE_NAME points at '$CURRENT_TARGET', which no longer exists; replacing it."
       elif tls_material_is_healthy; then
         echo "Existing CA and serving cert are valid for >${RENEW_DAYS}d; reusing them."
         exit 0

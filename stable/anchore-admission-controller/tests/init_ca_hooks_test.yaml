@@ -69,3 +69,18 @@ tests:
       - matchRegex:
           path: data["init-ca.sh"]
           pattern: '"expiry":"8760h"'
+
+  ## The takeover check reads the Service behind an existing APIService, which may live in another
+  ## namespace; without this grant every lookup fails and the hook refuses to install.
+  - it: should let the init-ca job read Services cluster-wide
+    template: init-ca/rbac.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["services"]
+            verbs: ["get"]

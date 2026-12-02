@@ -45,13 +45,20 @@ tests:
           path: data["init-ca.sh"]
           pattern: 'elif tls_material_is_healthy; then\n\s+echo "[^"]*reusing them\."\n\s+exit 0'
 
-  ## The APIService name is cluster-wide; repointing one that another release is still serving
-  ## would silently break that release, so the hook must stop instead.
-  - it: should refuse to take over an APIService another release is still serving
+  ## The APIService name is cluster-wide; repointing one whose release is still installed would
+  ## silently cut that release off. Available=False also covers a release that is merely unhealthy,
+  ## so only a Service that no longer exists may be taken over, and a failed lookup must refuse.
+  - it: should refuse to take over an APIService whose Service still exists
     asserts:
       - matchRegex:
           path: data["init-ca.sh"]
-          pattern: 'if \[ "\$CURRENT_AVAILABLE" = "True" \]; then\n(\s+echo .*\n)+\s+exit 1'
+          pattern: 'get service "\$\{CURRENT_TARGET#\*/\}" --ignore-not-found -o name\); then\n(\s+echo .*\n)+\s+exit 1'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'if \[ -n "\$CURRENT_SERVICE" \]; then\n(\s+echo .*\n)+\s+exit 1'
+      - notMatchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'type=="Available"'
       - matchRegex:
           path: data["init-ca.sh"]
           pattern: 'kubectl delete apiservice \$APISERVICE_NAME'
