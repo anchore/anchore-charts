@@ -27,13 +27,52 @@ tests:
           path: metadata.annotations["helm.sh/hook"]
           value: pre-install,pre-upgrade
 
-  - it: should recreate the init-ca resources before each hook run
+  ## Recreated before each run so an upgrade never reuses a stale script or RBAC, and deleted once
+  ## the hook succeeds so the ServiceAccount and its cluster-wide APIService permissions don't linger.
+  - it: should recreate the init-ca resources before each run and delete them after success
     set:
       initCa.rotateOnUpgrade: true
     asserts:
-      - matchRegex:
+      - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
-          pattern: before-hook-creation
+          value: before-hook-creation,hook-succeeded
+
+  ## Retries pushed the one-release-per-cluster refusal past Helm's timeout, hiding its message.
+  ## Its dedicated exit code fails the Job at once; other (transient) errors keep a few retries.
+  - it: should fail the init-ca Job at once on a refusal but retry other errors
+    template: init-ca/init-ca-hook.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 30
+    asserts:
+      - equal:
+          path: spec.backoffLimit
+          value: 3
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.podFailurePolicy.rules
+          value:
+            - action: FailJob
+              onExitCodes:
+                containerName: create-ca
+                operator: In
+                values: [3]
+
+  ## Helm validates manifests against the cluster schema, so the field must not render where it
+  ## does not exist.
+  - it: should omit podFailurePolicy on clusters older than 1.26
+    template: init-ca/init-ca-hook.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 25
+    asserts:
+      - notExists:
+          path: spec.podFailurePolicy
+      - equal:
+          path: spec.backoffLimit
+          value: 3
 
   ## Deployments live in the apps group; a core-group rule for them never granted anything.
   - it: should only grant the init-ca Role access to secrets

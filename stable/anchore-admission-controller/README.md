@@ -74,6 +74,8 @@ Only one release of this chart can run per cluster: the `v1beta1.admission.ancho
 If another release is still installed (its Service still exists, even if it is currently unhealthy), the install fails with a message telling you to uninstall that release or run
 `kubectl delete apiservice v1beta1.admission.anchore.io`.
 
+If an install or upgrade fails in the `pre-install`/`pre-upgrade` hook, the reason is in the init-ca Job's log: `kubectl logs job/<release name>-init-ca -n <namespace>`.
+
 ## Image Registry
 
 The chart's image is a set of parts rather than one string:
@@ -187,7 +189,7 @@ Note that the chart attaches a single image pull secret, so images split across 
 |---|---|---|---|
 |initCa.extraEnv | array | [] | Define custom environment variables to pass to init-ca pod |
 |---|---|---|---|
-|initCa.rotateOnUpgrade | bool | false | Opt-in: when true, the init-ca Job also runs on `helm upgrade` and automatically regenerates the self-signed CA + leaf before they expire. Default false preserves pre-0.10.0 behavior (install-only). See the v0.10.0 release notes for details.
+|initCa.rotateOnUpgrade | bool | false | Opt-in: when true, the init-ca Job also runs on `helm upgrade` and automatically regenerates the self-signed CA + leaf before they expire. Default false keeps upgrade behavior as before 0.10.0: the init-ca Job does not run on upgrade. See the v0.10.0 release notes for details.
 |---|---|---|---|
 |initCa.caDays | int | 3650 | Validity (days) of the self-signed CA that signs the webhook serving cert. The CA cert is written into the APIService caBundle; once it expires, API discovery for `admission.anchore.io` fails. Default 10 years. Applied on install, and on upgrade only when `rotateOnUpgrade` is true and the hook decides to regenerate.
 |---|---|---|---|
@@ -215,19 +217,27 @@ Using the '--recreate-pods' is not required to get updates of config to the runn
 
 **Optional automatic rotation of the self-signed CA on `helm upgrade`, plus longer default cert validity.**
 
+> **CA already expired, or about to?** Just upgrading to 0.10.0 does not fix it, because rotation is opt-in. Upgrade with `--set initCa.rotateOnUpgrade=true` (or set it in your values) - the init-ca Job then detects the expired or expiring CA and regenerates it. The symptom of an expired CA is `kubectl delete namespace` hanging and `admission.anchore.io` discovery returning `ServiceUnavailable`.
+
 Previous chart versions generated the admission controller's self-signed CA only on `helm install` and the CA cert was valid for 365 days. On the one-year anniversary the CA cert embedded in the `APIService` caBundle expired, API discovery for `admission.anchore.io` started returning `ServiceUnavailable`, and anything that iterates the full discovery API (notably `kubectl delete namespace`) would stall. Nothing in the chart would rotate the cert on `helm upgrade`.
 
-- **Default install behavior is unchanged.** The init-ca Job still runs only on `helm install` by default; existing installs that upgrade to 0.10.0 without opting in see no cert changes, no regeneration, and no new reconciliation on their TLS Secret or APIService.
+- **Upgrade behavior is unchanged unless you opt in.** By default the init-ca Job still runs only on `helm install`; existing installs that upgrade to 0.10.0 without opting in see no cert changes, no regeneration, and no new reconciliation on their TLS Secret or APIService. Installs do change: they now reuse healthy leftover certs and refuse to take over an APIService that another release still owns (both described below).
 - **New opt-in flag `initCa.rotateOnUpgrade` (default `false`).** Setting it to `true` adds `pre-upgrade` to the init-ca hook, so the Job also runs on every `helm upgrade`. The script is idempotent: it reads the current `APIService.spec.caBundle` and the serving cert in the TLS Secret, and regenerates the CA + leaf when either is missing, the serving cert does not chain to the CA, or either cert expires within `initCa.renewBeforeDays`.
 - **New values** `initCa.caDays` (default 3650) and `initCa.certDays` (default 3650) parameterize the CA and leaf validity. Fresh installs now get a 10-year CA by default instead of 1 year, so new installs do not hit the recurring 1-year outage even without opting into rotation.
 - **New value** `initCa.renewBeforeDays` (default 30) controls the renewal window used by the reuse check on install and, with `rotateOnUpgrade`, on upgrade.
 - **Reinstalls reuse healthy certs.** The TLS Secret and APIService are created with `kubectl apply`, so `helm uninstall` leaves them behind. On install the Job now reuses them when they still belong to this release and verify end to end, instead of always minting new ones; anything missing, expired, or mismatched is regenerated.
 - **One release per cluster is enforced.** The `v1beta1.admission.anchore.io` APIService name is cluster-wide. If it still routes to another release's Service, the init-ca Job fails with a message instead of taking it over - even if that release is currently unhealthy, since an unavailable APIService does not mean the release is gone. It also refuses if it cannot check whether that Service exists. Uninstall the other release, or remove the APIService explicitly with `kubectl delete apiservice v1beta1.admission.anchore.io`, then retry. An APIService left pointing at a Service that no longer exists is replaced automatically.
+- **Faster, clearer init-ca failures.** A failure that retrying cannot fix - the one-release-per-cluster refusal - now fails the install right away instead of after Helm's timeout (via a Job `podFailurePolicy`, Kubernetes 1.26+; on older clusters it is retried a few times first). Other failures are still retried up to 3 times (`backoffLimit: 3`), and tool downloads retry on transient errors. Failed pods are kept: run `kubectl logs job/<release>-init-ca -n <namespace>` to see why.
+- **The serving key is no longer written to the init-ca Job's log.** The script runs with shell tracing, and earlier versions built the TLS Secret with the base64 key on the command line, so it appeared in the Job's output (and any log aggregation). The Secret is now created from files with `kubectl create secret tls`, and the generated CA and serving keys are deleted from the Job's filesystem when the script exits.
+- **The init-ca Job no longer downloads `jq`.** Nothing in the script used it.
+- **The init-ca Job can run without internet access.** If `initCa.image` already contains `kubectl`, the Job uses it instead of downloading one, so air-gapped clusters can supply their own image (see "Network access" below).
+- **`files/cleanup.sh` now removes the TLS Secret.** It looked for `<release>-anchore-admission-controller-certs`, but the Secret is named after the chart (`anchore-admission-controller-certs`), so it was always left behind.
+- **init-ca hook resources are cleaned up.** The init-ca ServiceAccount, Role, ClusterRole, bindings and ConfigMap are now deleted once the hook succeeds, instead of being left in the cluster with their permissions.
 - **RBAC.** The init-ca ClusterRole gains read-only `get` on `services`, used only to check whether the Service behind an existing APIService still exists (it may be in another namespace). The existing `get`/`patch` on `secrets`, `apiservices`, and `validatingwebhookconfigurations` already covered the rotation flow. The unused `deployments` entry in the init-ca Role was removed; it named the core API group, where Deployments do not exist, so it never granted anything.
 
 **Upgrading from 0.9.x (default behavior):**
 
-No values changes required. By default the init-ca Job does not run on `helm upgrade` (same as 0.9.x), so upgrading to 0.10.0 leaves your existing TLS Secret, APIService caBundle, and ValidatingWebhookConfiguration untouched. If your current install already has an expired CA, you will still need to rotate it out of band (see below) until you opt into automatic rotation.
+No values changes required. By default the init-ca Job does not run on `helm upgrade` (same as 0.9.x), so upgrading to 0.10.0 leaves your existing TLS Secret, APIService caBundle, and ValidatingWebhookConfiguration untouched. If your current install already has an expired CA, the default upgrade does not fix it - opt into rotation as described next.
 
 **Opting into automatic rotation on upgrade:**
 
@@ -235,8 +245,10 @@ Set `initCa.rotateOnUpgrade: true` in your values. The next `helm upgrade` will:
 
 - Detect that the existing CA or serving cert is near or past expiry (or missing, or mismatched) and regenerate a fresh CA + leaf.
 - Overwrite the `anchore-admission-controller-certs` Secret and the `APIService` caBundle in place (the Job uses `kubectl apply`, not Helm-managed resources).
-- Let the running admission controller pick up the new leaf on its own - it watches its serving cert files and reloads them, so no pod restart is needed. Until the kubelet syncs the updated Secret into the pod (typically up to a minute or two), the API server already trusts only the new CA, so discovery of `admission.anchore.io` can briefly fail; `failurePolicy: Ignore` means admissions proceed without validation during that window.
+- Let the running admission controller pick up the new leaf on its own - it watches its serving cert files and reloads them, so no pod restart is needed. Until the kubelet syncs the updated Secret into the pod (typically up to a minute or two), the API server already trusts only the new CA, so discovery of `admission.anchore.io` can briefly fail. With the default `apiService.webhook.failurePolicy: Ignore`, admissions proceed without validation during that window; if you set it to `Fail`, pod creations matched by the webhook are rejected until the pod has picked up the new cert.
 - On every subsequent upgrade, the hook re-runs but exits early when the CA and serving cert both still have `>initCa.renewBeforeDays` of validity — no churn.
+
+**Network access:** with the default `initCa.image` (`cfssl/cfssl`), the init-ca Job downloads `kubectl` from the internet each time it runs. Installs always needed this; with `rotateOnUpgrade: true` the Job also runs on every `helm upgrade`, so upgrades need outbound internet access from the Job's pod too. For clusters without internet access, point `initCa.image` at an image from your own registry that already contains `kubectl` - the Job then uses it and downloads nothing. That image needs `bash`, `cfssl`, `cfssljson`, `openssl`, `base64` and `kubectl` on its `PATH`.
 
 If you manually rotated the CA on a stuck install (hand-patched Secret + APIService caBundle), the hook sees a serving cert that chains to the patched CA with `>renewBeforeDays` of validity and leaves your manual rotation in place.
 

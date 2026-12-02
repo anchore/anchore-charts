@@ -9,7 +9,7 @@ chart:
   appVersion: 9.9.9
 
 tests:
-  ## The hook downloads kubectl and jq at install time. Hardcoding the amd64 builds passes the
+  ## The hook downloads kubectl at install time. Hardcoding the amd64 build passes the
   ## `which` guards on an arm64 node and then fails with an exec format error the first time
   ## kubectl runs, which surfaces as a pre-install job hitting BackoffLimitExceeded.
   - it: should select the download architecture at runtime
@@ -25,10 +25,11 @@ tests:
     asserts:
       - matchRegex:
           path: data["init-ca.sh"]
-          pattern: 'jq-linux-\$\{ARCH\}'
-      - matchRegex:
-          path: data["init-ca.sh"]
           pattern: 'bin/linux/\$\{ARCH\}/kubectl'
+      ## jq was downloaded and checked for but never used.
+      - notMatchRegex:
+          path: data["init-ca.sh"]
+          pattern: '\bjq\b'
       - notMatchRegex:
           path: data["init-ca.sh"]
           pattern: 'linux-amd64|linux/amd64'
@@ -55,7 +56,7 @@ tests:
           pattern: 'get service "\$\{CURRENT_TARGET#\*/\}" --ignore-not-found -o name\); then\n(\s+echo .*\n)+\s+exit 1'
       - matchRegex:
           path: data["init-ca.sh"]
-          pattern: 'if \[ -n "\$CURRENT_SERVICE" \]; then\n(\s+echo .*\n)+\s+exit 1'
+          pattern: 'if \[ -n "\$CURRENT_SERVICE" \]; then\n(\s+echo .*\n)+\s+exit \$REFUSE_EXIT'
       - notMatchRegex:
           path: data["init-ca.sh"]
           pattern: 'type=="Available"'
@@ -97,3 +98,53 @@ tests:
       - matchRegex:
           path: data["init-ca.sh"]
           pattern: '(?m)^RENEW_DAYS=90$'
+
+  ## The script runs under `bash -x`, which prints each expanded command. Building the Secret with the
+  ## base64 key inside a command line wrote the private key into the Job log; it must go by file path.
+  - it: should create the TLS Secret without putting the private key on a command line
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'create secret tls anchore-admission-controller-certs \\\n\s+--cert="[^"]+\.crt" \\\n\s+--key="[^"]+\.key"'
+      - notMatchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'TLS_SERVING_KEY|base64 [^|]*\.key'
+
+  ## With backoffLimit: 0 a single flaky download would fail the install, so retry inside the script.
+  - it: should retry tool downloads and fail on HTTP errors
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'CURL="curl -fsSL --retry 5'
+      - notMatchRegex:
+          path: data["init-ca.sh"]
+          pattern: '(?m)^curl '
+
+  ## The refusal must use the exit code the Job's podFailurePolicy fails on, and the container name
+  ## in that rule must match; a failed lookup stays retryable since it may be transient.
+  - it: should exit with the non-retryable code only when another release owns the APIService
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '(?m)^REFUSE_EXIT=3$'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'if \[ -n "\$CURRENT_SERVICE" \]; then\n(\s+echo .*\n)+\s+exit \$REFUSE_EXIT'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'refusing to take it over\."\n\s+exit 1'
+
+  ## A kept (failed) pod must not hold the generated CA and serving private keys.
+  - it: should wipe the generated keys when the script exits
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: "trap 'rm -rf /tmp/.bin/_output' EXIT"
+
+  ## A custom initCa.image that ships kubectl lets air-gapped clusters run the Job; the download and
+  ## its architecture check must only happen when kubectl is missing.
+  - it: should only download kubectl when the image does not provide one
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'if command -v kubectl >/dev/null 2>&1; then\n\s+echo "Using kubectl from the image: [^\n]*\nelse\n(.*\n)*?\s+case "\$\(uname -m\)" in(.*\n)*?\s+\$CURL -O https://[^\n]*/kubectl\n\s+chmod \+x \./kubectl\nfi\n'

@@ -5,7 +5,7 @@ metadata:
   annotations:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   name: {{ template "anchore-admission-controller.fullname" . }}-init-ca
 ---
 kind: Role
@@ -16,7 +16,7 @@ metadata:
   annotations:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
 - apiGroups: [""] # "" indicates the core API group
   resources: ["secrets"]
@@ -28,7 +28,7 @@ metadata:
   annotations:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   namespace: {{ .Release.Namespace }}
   name: extension-{{ template "anchore-admission-controller.fullname" . }}-init-ca-admin
 roleRef:
@@ -46,7 +46,7 @@ metadata:
   annotations:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
 - apiGroups: ["admissionregistration.k8s.io"]
   resources: ["validatingwebhookconfigurations"]
@@ -66,7 +66,7 @@ metadata:
   annotations:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   name: extension-{{ template "anchore-admission-controller.fullname" . }}-init-ca-cluster
 roleRef:
   kind: ClusterRole

@@ -7,7 +7,7 @@ metadata:
   annotations:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-5"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 data:
   init-ca.sh: |-
     #!/bin/bash -xe
@@ -15,18 +15,34 @@ data:
     mkdir /tmp/.bin
     export PATH=$PATH:/tmp/.bin
     cd /tmp/.bin
+    # The generated CA and serving private keys are written under _output; wipe
+    # them however the script exits, so a kept (failed) pod does not hold them.
+    trap 'rm -rf /tmp/.bin/_output' EXIT
 
-    # Match the downloaded binaries to the node architecture (amd64/arm64).
-    case "$(uname -m)" in
-      x86_64) ARCH=amd64 ;;
-      aarch64|arm64) ARCH=arm64 ;;
-      *) echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
-    esac
+    # Exit code for a refusal that retrying cannot fix. The Job's
+    # podFailurePolicy fails immediately on it, while other errors (network or
+    # API server hiccups) are still retried.
+    REFUSE_EXIT=3
 
-    curl -L -o jq https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-${ARCH}
-    chmod +x jq
-    curl -LO https://storage.googleapis.com/kubernetes-release/release/$(curl -s https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/${ARCH}/kubectl
-    chmod +x ./kubectl
+    # Use a kubectl that ships in the init-ca image when there is one, so a custom
+    # initCa.image from an internal registry lets the Job run without internet
+    # access; otherwise download it, as the default cfssl image has none.
+    if command -v kubectl >/dev/null 2>&1; then
+      echo "Using kubectl from the image: $(command -v kubectl)"
+    else
+      # Match the downloaded binary to the node architecture (amd64/arm64).
+      case "$(uname -m)" in
+        x86_64) ARCH=amd64 ;;
+        aarch64|arm64) ARCH=arm64 ;;
+        *) echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
+      esac
+
+      # Retry transient download errors here rather than re-running the whole Job,
+      # and fail on HTTP errors rather than saving an error page as the binary.
+      CURL="curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused"
+      $CURL -O https://storage.googleapis.com/kubernetes-release/release/$($CURL https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/${ARCH}/kubectl
+      chmod +x ./kubectl
+    fi
 
     # creates a client CA, args are sudo, dest-dir, ca-id, purpose
     # purpose is dropped in after "key encipherment", you usually want
@@ -70,7 +86,6 @@ data:
     EOF
     }
 
-    which jq &>/dev/null || { echo "Please install jq (https://stedolan.github.io/jq/)."; exit 1; }
     which cfssljson &>/dev/null || { echo "Please install cfssljson (https://github.com/cloudflare/cfssl))."; exit 1; }
 
     # Reuse existing TLS material when it is still healthy, so the hook can run
@@ -114,7 +129,7 @@ data:
           echo "ERROR: APIService $APISERVICE_NAME is in use by '$CURRENT_TARGET', not '$APISERVICE_TARGET'."
           echo "Only one admission controller release per cluster can own it. Uninstall the other release, or remove it explicitly with:"
           echo "  kubectl delete apiservice $APISERVICE_NAME"
-          exit 1
+          exit $REFUSE_EXIT
         fi
         echo "APIService $APISERVICE_NAME points at '$CURRENT_TARGET', which no longer exists; replacing it."
       elif tls_material_is_healthy; then
@@ -138,19 +153,12 @@ data:
     # create webhook server key and cert
     kube::util::create_serving_certkey "" "${CERT_DIR}" "serving-ca" {{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc "{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc" "{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc"
 
-    cat > secret.yaml <<EOF
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: {{ template "anchore-admission-controller.name" . }}-certs
-    type: kubernetes.io/tls
-    data:
-      tls.crt: TLS_SERVING_CERT
-      tls.key: TLS_SERVING_KEY
-    EOF
-
-    sed "s/TLS_SERVING_CERT/$(base64 ${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.crt | tr -d '\n')/g" secret.yaml |
-      sed "s/TLS_SERVING_KEY/$(base64 ${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.key | tr -d '\n')/g" | kubectl -n {{ .Release.Namespace }} apply -f -
+    # Pass the key by file path so it never appears in a command line - this
+    # script runs under `bash -x`, which would otherwise print it to the log.
+    kubectl -n {{ .Release.Namespace }} create secret tls {{ template "anchore-admission-controller.name" . }}-certs \
+      --cert="${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.crt" \
+      --key="${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.key" \
+      --dry-run=client -o yaml | kubectl -n {{ .Release.Namespace }} apply -f -
 
     cat > api-service.yaml <<EOF
     apiVersion: apiregistration.k8s.io/v1

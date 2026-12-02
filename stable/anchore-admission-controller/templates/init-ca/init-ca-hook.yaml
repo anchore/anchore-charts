@@ -9,6 +9,21 @@ metadata:
     "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
+  # A few retries for transient failures (network, API server). A refusal that
+  # retrying cannot fix exits with code 3 and fails the Job at once, so Helm
+  # reports it immediately instead of timing out; failed pods are kept, so
+  # `kubectl logs job/<release>-init-ca` shows why. podFailurePolicy needs
+  # Kubernetes 1.26+; on older clusters the refusal is simply retried too.
+  backoffLimit: 3
+  {{- if semverCompare ">=1.26-0" .Capabilities.KubeVersion.Version }}
+  podFailurePolicy:
+    rules:
+    - action: FailJob
+      onExitCodes:
+        containerName: create-ca
+        operator: In
+        values: [3]
+  {{- end }}
   template:
     metadata:
       labels: {{- include "anchore-admission-controller.labels" . | nindent 8 }}
@@ -19,7 +34,7 @@ spec:
     {{- with .Values.securityContext }}
       securityContext: {{- toYaml . | nindent 8 }}
     {{- end }}
-      restartPolicy: OnFailure
+      restartPolicy: Never
       volumes:
       - name: init-ca-script
         configMap:
