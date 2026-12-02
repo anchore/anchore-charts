@@ -138,10 +138,44 @@ credentials: {}
 
 # Settings related to init-ca pod
 initCa:
+  # The default image has no kubectl, so the init-ca Job downloads one from the
+  # internet. To run without internet access, use an image from your own
+  # registry that also contains kubectl (plus bash, cfssl, cfssljson, openssl,
+  # base64); the Job then uses it and downloads nothing.
   image:
     registry: ""
     repository: cfssl/cfssl
     tag: "v1.6.5"
+  # Rotate the self-signed CA + serving cert automatically on `helm upgrade`.
+  # Default: false - like pre-0.10.0, the init-ca Job does not run on upgrade
+  # and never touches certs there (installs still reuse healthy leftover certs
+  # and refuse to take over another release's APIService). Enabling this adds the
+  # pre-upgrade hook so the Job also runs on every upgrade; it is idempotent
+  # and re-mints the CA + leaf only when the APIService caBundle or the
+  # serving cert in the TLS Secret is missing, mismatched, expired, or within
+  # `renewBeforeDays` of expiring. Healthy certs, including ones rotated by hand,
+  # are left in place. Opt-in because a regeneration is briefly disruptive: the
+  # running pod reloads the new serving cert from the Secret on its own, but
+  # until the kubelet syncs the mounted Secret (up to a minute or two) discovery
+  # of the APIService can fail. With the default apiService.webhook.failurePolicy
+  # (Ignore) admissions proceed unvalidated in that window; with Fail, matching
+  # pod creations are rejected until the pod has the new cert.
+  rotateOnUpgrade: false
+  # Validity of the self-signed CA that signs the admission controller's
+  # serving cert. The CA cert is written into the APIService caBundle; once
+  # it expires, the API server rejects discovery of admission.anchore.io and
+  # the webhook stops working. Applied on install, and on upgrade only when
+  # rotateOnUpgrade is true and the hook decides to regenerate.
+  caDays: 3650
+  # Validity of the serving leaf cert signed by the CA above. Should not exceed
+  # caDays - the leaf is useless once its CA expires.
+  certDays: 3650
+  # Renewal window for the init-ca Job's reuse check. On install (and on upgrade
+  # when rotateOnUpgrade is true) the Job reuses the existing APIService caBundle
+  # and TLS Secret left by an earlier install only if the APIService targets this
+  # release's Service, the serving cert chains to that CA, and both still have at
+  # least this many days of validity; otherwise it regenerates.
+  renewBeforeDays: 30
   # Define custom environment variables to pass to init-ca pod
   extraEnv: []
   # - name: FOO

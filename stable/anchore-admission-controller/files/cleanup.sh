@@ -16,4 +16,5 @@ kubectl -n "${ns}" delete serviceaccount/"${1}"-anchore-admission-controller-ini
 kubectl -n "${ns}" delete cm/"${1}"-init-ca
 kubectl -n "${ns}" delete job/"${1}"-init-ca
 kubectl delete APIService/v1beta1.admission.anchore.io
-kubectl -n "${ns}" delete secret/"${1}"-anchore-admission-controller-certs
+# named after the chart, not the release (see SERVING_SECRET in templates/init-ca/init-ca-script.yaml)
+kubectl -n "${ns}" delete secret/anchore-admission-controller-certs

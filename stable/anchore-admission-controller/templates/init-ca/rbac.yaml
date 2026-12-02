@@ -3,8 +3,9 @@ kind: ServiceAccount
 metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
-    "helm.sh/hook": pre-install
+    "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   name: {{ template "anchore-admission-controller.fullname" . }}-init-ca
 ---
 kind: Role
@@ -13,19 +14,21 @@ metadata:
   namespace: {{ .Release.Namespace }}
   name: {{ template "anchore-admission-controller.fullname" . }}-init-ca
   annotations:
-    "helm.sh/hook": pre-install
+    "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
 - apiGroups: [""] # "" indicates the core API group
-  resources: ["secrets", "deployments"]
+  resources: ["secrets"]
   verbs: ["get", "patch", "create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   annotations:
-    "helm.sh/hook": pre-install
+    "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   namespace: {{ .Release.Namespace }}
   name: extension-{{ template "anchore-admission-controller.fullname" . }}-init-ca-admin
 roleRef:
@@ -41,8 +44,9 @@ apiVersion: rbac.authorization.k8s.io/v1
 metadata:
   name: {{ template "anchore-admission-controller.fullname" . }}-init-ca-cluster
   annotations:
-    "helm.sh/hook": pre-install
+    "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
 - apiGroups: ["admissionregistration.k8s.io"]
   resources: ["validatingwebhookconfigurations"]
@@ -50,13 +54,19 @@ rules:
 - apiGroups: ["apiregistration.k8s.io"]
   resources: ["apiservices"]
   verbs: ["get", "watch", "list", "create", "update", "patch"]
+# read-only: checks whether the Service behind an existing APIService (which
+# may belong to a release in another namespace) still exists before taking over
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   annotations:
-    "helm.sh/hook": pre-install
+    "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   name: extension-{{ template "anchore-admission-controller.fullname" . }}-init-ca-cluster
 roleRef:
   kind: ClusterRole

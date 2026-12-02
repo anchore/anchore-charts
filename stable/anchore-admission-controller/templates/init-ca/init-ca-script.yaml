@@ -5,8 +5,9 @@ metadata:
   labels:
     app: {{ template "anchore-admission-controller.fullname" . }}
   annotations:
-    "helm.sh/hook": pre-install
+    "helm.sh/hook": {{ include "anchore-admission-controller.initCaHookPhases" . }}
     "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 data:
   init-ca.sh: |-
     #!/bin/bash -xe
@@ -14,18 +15,34 @@ data:
     mkdir /tmp/.bin
     export PATH=$PATH:/tmp/.bin
     cd /tmp/.bin
+    # The generated CA and serving private keys are written under _output; wipe
+    # them however the script exits, so a kept (failed) pod does not hold them.
+    trap 'rm -rf /tmp/.bin/_output' EXIT
 
-    # Match the downloaded binaries to the node architecture (amd64/arm64).
-    case "$(uname -m)" in
-      x86_64) ARCH=amd64 ;;
-      aarch64|arm64) ARCH=arm64 ;;
-      *) echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
-    esac
+    # Exit code for a refusal that retrying cannot fix. The Job's
+    # podFailurePolicy fails immediately on it, while other errors (network or
+    # API server hiccups) are still retried.
+    REFUSE_EXIT=3
 
-    curl -L -o jq https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-${ARCH}
-    chmod +x jq
-    curl -LO https://storage.googleapis.com/kubernetes-release/release/$(curl -s https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/${ARCH}/kubectl
-    chmod +x ./kubectl
+    # Use a kubectl that ships in the init-ca image when there is one, so a custom
+    # initCa.image from an internal registry lets the Job run without internet
+    # access; otherwise download it, as the default cfssl image has none.
+    if command -v kubectl >/dev/null 2>&1; then
+      echo "Using kubectl from the image: $(command -v kubectl)"
+    else
+      # Match the downloaded binary to the node architecture (amd64/arm64).
+      case "$(uname -m)" in
+        x86_64) ARCH=amd64 ;;
+        aarch64|arm64) ARCH=arm64 ;;
+        *) echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
+      esac
+
+      # Retry transient download errors here rather than re-running the whole Job,
+      # and fail on HTTP errors rather than saving an error page as the binary.
+      CURL="curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused"
+      $CURL -O https://storage.googleapis.com/kubernetes-release/release/$($CURL https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/${ARCH}/kubectl
+      chmod +x ./kubectl
+    fi
 
     # creates a client CA, args are sudo, dest-dir, ca-id, purpose
     # purpose is dropped in after "key encipherment", you usually want
@@ -40,8 +57,8 @@ data:
         # Create client ca
         ${sudo} /bin/bash -e <<EOF
         rm -f "${dest_dir}/${id}-ca.crt" "${dest_dir}/${id}-ca.key"
-        openssl req -x509 -sha256 -new -nodes -days 365 -newkey rsa:2048 -keyout "${dest_dir}/${id}-ca.key" -out "${dest_dir}/${id}-ca.crt" -subj "/C=xx/ST=x/L=x/O=x/OU=x/CN=ca/emailAddress=x/"
-        echo '{"signing":{"default":{"expiry":"43800h","usages":["signing","key encipherment",${purpose}]}}}' > "${dest_dir}/${id}-ca-config.json"
+        openssl req -x509 -sha256 -new -nodes -days {{ .Values.initCa.caDays | default 3650 }} -newkey rsa:2048 -keyout "${dest_dir}/${id}-ca.key" -out "${dest_dir}/${id}-ca.crt" -subj "/C=xx/ST=x/L=x/O=x/OU=x/CN=ca/emailAddress=x/"
+        echo '{"signing":{"default":{"expiry":"{{ mul (int (.Values.initCa.certDays | default 3650)) 24 }}h","usages":["signing","key encipherment",${purpose}]}}}' > "${dest_dir}/${id}-ca-config.json"
     EOF
     }
 
@@ -69,8 +86,61 @@ data:
     EOF
     }
 
-    which jq &>/dev/null || { echo "Please install jq (https://stedolan.github.io/jq/)."; exit 1; }
     which cfssljson &>/dev/null || { echo "Please install cfssljson (https://github.com/cloudflare/cfssl))."; exit 1; }
+
+    # Reuse existing TLS material when it is still healthy, so the hook can run
+    # on install and on every helm upgrade without churning certs. The APIService
+    # and Secret are applied with kubectl rather than owned by Helm, so they can
+    # outlive an uninstall; a reinstall picks them back up only if they still
+    # belong to this release and verify end to end. The APIService caBundle is the
+    # source of truth for the CA, but the leaf in the Secret is checked too -
+    # certDays may be shorter than caDays, and the Secret may be missing or
+    # signed by a different CA.
+    APISERVICE_NAME={{ .Values.apiService.version }}.{{ .Values.apiService.group }}
+    APISERVICE_TARGET={{ .Release.Namespace }}/{{ template "anchore-admission-controller.fullname" . }}
+    SERVING_SECRET={{ template "anchore-admission-controller.name" . }}-certs
+    RENEW_DAYS={{ .Values.initCa.renewBeforeDays | default 30 }}
+    RENEW_SECS=$(( RENEW_DAYS * 24 * 3600 ))
+
+    function tls_material_is_healthy {
+        local ca_b64 crt_b64
+        ca_b64=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.caBundle}' 2>/dev/null)
+        [ -n "$ca_b64" ] && echo "$ca_b64" | base64 -d > /tmp/existing-ca.crt 2>/dev/null || { echo "APIService has no readable caBundle."; return 1; }
+        crt_b64=$(kubectl -n {{ .Release.Namespace }} get secret "$SERVING_SECRET" -o jsonpath='{.data.tls\.crt}' 2>/dev/null)
+        [ -n "$crt_b64" ] && echo "$crt_b64" | base64 -d > /tmp/existing-tls.crt 2>/dev/null || { echo "Serving Secret $SERVING_SECRET is missing or has no tls.crt."; return 1; }
+        openssl x509 -in /tmp/existing-ca.crt -noout -checkend "$RENEW_SECS" || { echo "CA expires within ${RENEW_DAYS}d."; return 1; }
+        openssl verify -CAfile /tmp/existing-ca.crt /tmp/existing-tls.crt || { echo "Serving cert does not verify against the APIService caBundle."; return 1; }
+        openssl x509 -in /tmp/existing-tls.crt -noout -checkend "$RENEW_SECS" || { echo "Serving cert expires within ${RENEW_DAYS}d."; return 1; }
+    }
+
+    if CURRENT_TARGET=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.service.namespace}/{.spec.service.name}' 2>/dev/null); then
+      if [ "$CURRENT_TARGET" != "$APISERVICE_TARGET" ]; then
+        # The APIService name is cluster-wide. If its Service still exists, the
+        # other release is still installed - possibly just unhealthy for the
+        # moment, which also reports Available=False - and taking it over would
+        # silently cut that release off, so stop and make the operator choose.
+        # Only a Service that is gone (release uninstalled, namespace deleted)
+        # marks the APIService as stale; anything we cannot confirm is refused.
+        if ! CURRENT_SERVICE=$(kubectl -n "${CURRENT_TARGET%%/*}" get service "${CURRENT_TARGET#*/}" --ignore-not-found -o name); then
+          echo "ERROR: could not check whether Service '$CURRENT_TARGET' behind APIService $APISERVICE_NAME still exists; refusing to take it over."
+          exit 1
+        fi
+        if [ -n "$CURRENT_SERVICE" ]; then
+          echo "ERROR: APIService $APISERVICE_NAME is in use by '$CURRENT_TARGET', not '$APISERVICE_TARGET'."
+          echo "Only one admission controller release per cluster can own it. Uninstall the other release, or remove it explicitly with:"
+          echo "  kubectl delete apiservice $APISERVICE_NAME"
+          exit $REFUSE_EXIT
+        fi
+        echo "APIService $APISERVICE_NAME points at '$CURRENT_TARGET', which no longer exists; replacing it."
+      elif tls_material_is_healthy; then
+        echo "Existing CA and serving cert are valid for >${RENEW_DAYS}d; reusing them."
+        exit 0
+      else
+        echo "Existing TLS material needs renewal; regenerating CA and serving cert."
+      fi
+    else
+      echo "No existing APIService $APISERVICE_NAME; generating fresh CA and serving cert."
+    fi
 
     # create necessary TLS certificates:
     # - a local CA key and cert
@@ -83,19 +153,12 @@ data:
     # create webhook server key and cert
     kube::util::create_serving_certkey "" "${CERT_DIR}" "serving-ca" {{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc "{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc" "{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc"
 
-    cat > secret.yaml <<EOF
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: {{ template "anchore-admission-controller.name" . }}-certs
-    type: kubernetes.io/tls
-    data:
-      tls.crt: TLS_SERVING_CERT
-      tls.key: TLS_SERVING_KEY
-    EOF
-
-    sed "s/TLS_SERVING_CERT/$(base64 ${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.crt | tr -d '\n')/g" secret.yaml |
-      sed "s/TLS_SERVING_KEY/$(base64 ${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.key | tr -d '\n')/g" | kubectl -n {{ .Release.Namespace }} apply -f -
+    # Pass the key by file path so it never appears in a command line - this
+    # script runs under `bash -x`, which would otherwise print it to the log.
+    kubectl -n {{ .Release.Namespace }} create secret tls {{ template "anchore-admission-controller.name" . }}-certs \
+      --cert="${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.crt" \
+      --key="${CERT_DIR}/serving-{{ template "anchore-admission-controller.fullname" . }}.{{ .Release.Namespace }}.svc.key" \
+      --dry-run=client -o yaml | kubectl -n {{ .Release.Namespace }} apply -f -
 
     cat > api-service.yaml <<EOF
     apiVersion: apiregistration.k8s.io/v1
