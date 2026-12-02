@@ -177,6 +177,8 @@ Note that the chart attaches a single image pull secret, so images split across 
 |---|---|---|---|
 |apiService.version | str | v1beta1 | api service version, should not need to be updated
 |---|---|---|---|
+|apiService.webhook.annotations | object | {} | Annotations for the ValidatingWebhookConfiguration. To have cert-manager inject the caBundle, set `cert-manager.io/inject-apiserver-ca: "true"` and leave `apiService.webhook.caBundle` unset (the webhook is served through the kube-apiserver, so it needs the apiserver's CA)
+|---|---|---|---|
 |credentialSecret | str | null | Name of the secret to use for credentials
 |---|---|---|---|
 |anchoreEndpoint | str | "" | Anchore URL to use for api access
@@ -212,6 +214,10 @@ Using the '--recreate-pods' is not required to get updates of config to the runn
 - **Major Chart Version Change (e.g., v0.1.2 -> v1.0.0)**: Signifies an incompatible breaking change that necessitates manual intervention, such as updates to your values file or data migrations.
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
+
+### v0.11.0
+
+- **New value** `apiService.webhook.annotations` (default `{}`) adds annotations to the ValidatingWebhookConfiguration, for example `cert-manager.io/inject-apiserver-ca: "true"` so cert-manager injects the caBundle instead of it being set in values. Leave `apiService.webhook.caBundle` unset when using injection, otherwise Helm and cert-manager overwrite each other's value on every upgrade. No change when the value is left empty.
 
 ### v0.10.0
 

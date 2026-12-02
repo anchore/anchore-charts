@@ -1,0 +1,41 @@
+suite: Webhook Tests
+templates:
+  - webhook.yaml
+release:
+  name: test-release
+  namespace: test-namespace
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+
+tests:
+  - it: should not set annotations on the webhook configuration by default
+    asserts:
+      - isKind:
+          of: ValidatingWebhookConfiguration
+      - notExists:
+          path: metadata.annotations
+
+  ## Lets cert-manager's cainjector fill in the caBundle instead of it being set in values.
+  - it: should set apiService.webhook.annotations on the webhook configuration
+    set:
+      apiService.webhook.annotations:
+        cert-manager.io/inject-apiserver-ca: "true"
+        kustomize.toolkit.fluxcd.io/ssa: merge
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            cert-manager.io/inject-apiserver-ca: "true"
+            kustomize.toolkit.fluxcd.io/ssa: merge
+      - notExists:
+          path: webhooks[0].clientConfig.caBundle
+
+  - it: should not render the webhook configuration when the webhook is disabled
+    set:
+      apiService.webhook.enabled: false
+      apiService.webhook.annotations:
+        cert-manager.io/inject-apiserver-ca: "true"
+    asserts:
+      - hasDocuments:
+          count: 0
