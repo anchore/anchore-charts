@@ -73,23 +73,42 @@ data:
     which jq &>/dev/null || { echo "Please install jq (https://stedolan.github.io/jq/)."; exit 1; }
     which cfssljson &>/dev/null || { echo "Please install cfssljson (https://github.com/cloudflare/cfssl))."; exit 1; }
 
-    # Idempotency: on upgrade, skip regeneration if the existing APIService
-    # caBundle still has >{{ .Values.initCa.renewBeforeDays | default 30 }} days of validity. This lets the
-    # hook run on every helm upgrade without churning certs. The APIService
-    # caBundle is the source of truth - the leaf serving cert in the Secret
-    # may outlive its CA, so the Secret alone is not safe to check.
+    # Idempotency: on upgrade, skip regeneration while the existing TLS material
+    # is still healthy, so the hook can run on every helm upgrade without
+    # churning certs. Install always regenerates: the APIService and Secret are
+    # applied with kubectl rather than owned by Helm, so they can outlive an
+    # uninstall (or point at another namespace) and must not short-circuit setup.
+    # The APIService caBundle is the source of truth for the CA, but the leaf in
+    # the Secret is checked too - certDays may be shorter than caDays, and the
+    # Secret may be missing or signed by a different CA.
+    IS_UPGRADE={{ .Release.IsUpgrade }}
     APISERVICE_NAME={{ .Values.apiService.version }}.{{ .Values.apiService.group }}
-    EXISTING_CA_B64=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.caBundle}' 2>/dev/null || true)
-    if [ -n "$EXISTING_CA_B64" ]; then
-      echo "$EXISTING_CA_B64" | base64 -d > /tmp/existing-ca.crt 2>/dev/null || true
-      RENEW_SECS=$(( {{ .Values.initCa.renewBeforeDays | default 30 }} * 24 * 3600 ))
-      if [ -s /tmp/existing-ca.crt ] && openssl x509 -in /tmp/existing-ca.crt -noout -checkend "$RENEW_SECS" 2>/dev/null; then
-        echo "Existing APIService caBundle has >{{ .Values.initCa.renewBeforeDays | default 30 }}d of validity; skipping regeneration."
+    APISERVICE_TARGET={{ .Release.Namespace }}/{{ template "anchore-admission-controller.fullname" . }}
+    SERVING_SECRET={{ template "anchore-admission-controller.name" . }}-certs
+    RENEW_DAYS={{ .Values.initCa.renewBeforeDays | default 30 }}
+    RENEW_SECS=$(( RENEW_DAYS * 24 * 3600 ))
+
+    function tls_material_is_healthy {
+        local target ca_b64 crt_b64
+        target=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.service.namespace}/{.spec.service.name}' 2>/dev/null) || { echo "APIService $APISERVICE_NAME not found."; return 1; }
+        [ "$target" = "$APISERVICE_TARGET" ] || { echo "APIService points at '$target', expected '$APISERVICE_TARGET'."; return 1; }
+        ca_b64=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.caBundle}' 2>/dev/null)
+        [ -n "$ca_b64" ] && echo "$ca_b64" | base64 -d > /tmp/existing-ca.crt 2>/dev/null || { echo "APIService has no readable caBundle."; return 1; }
+        crt_b64=$(kubectl -n {{ .Release.Namespace }} get secret "$SERVING_SECRET" -o jsonpath='{.data.tls\.crt}' 2>/dev/null)
+        [ -n "$crt_b64" ] && echo "$crt_b64" | base64 -d > /tmp/existing-tls.crt 2>/dev/null || { echo "Serving Secret $SERVING_SECRET is missing or has no tls.crt."; return 1; }
+        openssl x509 -in /tmp/existing-ca.crt -noout -checkend "$RENEW_SECS" || { echo "CA expires within ${RENEW_DAYS}d."; return 1; }
+        openssl verify -CAfile /tmp/existing-ca.crt /tmp/existing-tls.crt || { echo "Serving cert does not verify against the APIService caBundle."; return 1; }
+        openssl x509 -in /tmp/existing-tls.crt -noout -checkend "$RENEW_SECS" || { echo "Serving cert expires within ${RENEW_DAYS}d."; return 1; }
+    }
+
+    if [ "$IS_UPGRADE" = "true" ]; then
+      if tls_material_is_healthy; then
+        echo "Existing CA and serving cert are valid for >${RENEW_DAYS}d; skipping regeneration."
         exit 0
       fi
-      echo "Existing APIService caBundle is missing, expired, or expires within {{ .Values.initCa.renewBeforeDays | default 30 }}d; regenerating."
+      echo "Existing TLS material needs renewal; regenerating CA and serving cert."
     else
-      echo "No existing APIService caBundle; generating fresh CA and cert."
+      echo "Install: generating fresh CA and serving cert."
     fi
 
     # create necessary TLS certificates:

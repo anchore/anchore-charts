@@ -32,3 +32,50 @@ tests:
       - notMatchRegex:
           path: data["init-ca.sh"]
           pattern: 'linux-amd64|linux/amd64'
+
+  ## The APIService and TLS Secret are applied with kubectl, not owned by Helm, so they can outlive an
+  ## uninstall. If install honoured the skip-if-healthy shortcut, a reinstall would find the old
+  ## APIService, exit early, and never create this release's Secret - leaving the pod stuck mounting it.
+  - it: should always regenerate on install
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '(?m)^IS_UPGRADE=false$'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'if \[ "\$IS_UPGRADE" = "true" \]; then\n\s+if tls_material_is_healthy; then'
+
+  - it: should only consider skipping regeneration on upgrade
+    release:
+      upgrade: true
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '(?m)^IS_UPGRADE=true$'
+
+  ## certDays can be shorter than caDays, so a valid CA alone does not mean the serving cert is valid.
+  - it: should check the serving cert in the Secret, not only the CA
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'SERVING_SECRET=anchore-admission-controller-certs'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'openssl verify -CAfile /tmp/existing-ca.crt /tmp/existing-tls.crt'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'openssl x509 -in /tmp/existing-tls.crt -noout -checkend "\$RENEW_SECS"'
+
+  - it: should check the APIService still targets this release's Service
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'APISERVICE_TARGET=test-namespace/test-release-anchore-admission-controller'
+
+  - it: should template the renewal window
+    set:
+      initCa.renewBeforeDays: 90
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '(?m)^RENEW_DAYS=90$'

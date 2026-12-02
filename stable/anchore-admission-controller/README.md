@@ -188,7 +188,7 @@ Note that the chart attaches a single image pull secret, so images split across 
 |---|---|---|---|
 |initCa.certDays | int | 3650 | Validity (days) of the serving leaf cert signed by the CA above. Should not exceed `caDays` — the leaf is useless once its CA expires.
 |---|---|---|---|
-|initCa.renewBeforeDays | int | 30 | When `rotateOnUpgrade` is true, the init-ca Job reads the current APIService caBundle on upgrade and skips regeneration if it still has at least this many days of validity. Ignored when `rotateOnUpgrade` is false.
+|initCa.renewBeforeDays | int | 30 | When `rotateOnUpgrade` is true, the init-ca Job reads the current APIService caBundle and the serving cert in the TLS Secret on upgrade, and skips regeneration only if the serving cert chains to that CA and both still have at least this many days of validity. Ignored when `rotateOnUpgrade` is false; installs always generate fresh certs.
 |---|---|---|---|
 
 ## Updating configuration
@@ -213,7 +213,7 @@ Using the '--recreate-pods' is not required to get updates of config to the runn
 Previous chart versions generated the admission controller's self-signed CA only on `helm install` and the CA cert was valid for 365 days. On the one-year anniversary the CA cert embedded in the `APIService` caBundle expired, API discovery for `admission.anchore.io` started returning `ServiceUnavailable`, and anything that iterates the full discovery API (notably `kubectl delete namespace`) would stall. Nothing in the chart would rotate the cert on `helm upgrade`.
 
 - **Default install behavior is unchanged.** The init-ca Job still runs only on `helm install` by default; existing installs that upgrade to 0.10.0 without opting in see no cert changes, no regeneration, and no new reconciliation on their TLS Secret or APIService.
-- **New opt-in flag `initCa.rotateOnUpgrade` (default `false`).** Setting it to `true` adds `pre-upgrade` to the init-ca hook, so the Job also runs on every `helm upgrade`. The script is idempotent: it reads the current `APIService.spec.caBundle`, decodes it, and regenerates the CA + leaf only when the current CA is missing, expired, or expires within `initCa.renewBeforeDays`.
+- **New opt-in flag `initCa.rotateOnUpgrade` (default `false`).** Setting it to `true` adds `pre-upgrade` to the init-ca hook, so the Job also runs on every `helm upgrade`. The script is idempotent: on upgrade it reads the current `APIService.spec.caBundle` and the serving cert in the TLS Secret, and regenerates the CA + leaf when either is missing, the serving cert does not chain to the CA, the APIService points at a different Service, or either cert expires within `initCa.renewBeforeDays`. Installs always generate fresh certs, so a leftover APIService from an earlier release cannot skip setup.
 - **New values** `initCa.caDays` (default 3650) and `initCa.certDays` (default 3650) parameterize the CA and leaf validity. Fresh installs now get a 10-year CA by default instead of 1 year, so new installs do not hit the recurring 1-year outage even without opting into rotation.
 - **New value** `initCa.renewBeforeDays` (default 30) controls the renewal window checked on upgrade. Ignored when `rotateOnUpgrade` is false.
 - **No new RBAC.** The existing init-ca Role/ClusterRole already covered the `get`/`patch` on `secrets`, `apiservices`, and `validatingwebhookconfigurations` the rotation flow needs.
@@ -226,12 +226,12 @@ No values changes required. The first `helm upgrade` to 0.10.0 runs the Job on i
 
 Set `initCa.rotateOnUpgrade: true` in your values. The next `helm upgrade` will:
 
-- Detect that the existing CA is near or past expiry and regenerate a fresh CA + leaf.
+- Detect that the existing CA or serving cert is near or past expiry (or missing, or mismatched) and regenerate a fresh CA + leaf.
 - Overwrite the `anchore-admission-controller-certs` Secret and the `APIService` caBundle in place (the Job uses `kubectl apply`, not Helm-managed resources).
 - Restart the admission controller Deployment to pick up the new leaf (brief interruption; `failurePolicy: Ignore` means admissions proceed without validation during the restart).
-- On every subsequent upgrade, the hook re-runs but exits early when the CA still has `>initCa.renewBeforeDays` of validity — no churn.
+- On every subsequent upgrade, the hook re-runs but exits early when the CA and serving cert both still have `>initCa.renewBeforeDays` of validity — no churn.
 
-If you manually rotated the CA on a stuck install (hand-patched Secret + APIService caBundle), the hook sees `>renewBeforeDays` of validity and leaves your manual rotation in place.
+If you manually rotated the CA on a stuck install (hand-patched Secret + APIService caBundle), the hook sees a serving cert that chains to the patched CA with `>renewBeforeDays` of validity and leaves your manual rotation in place.
 
 ### v0.9.2
 
