@@ -52,6 +52,10 @@ apiService:
           - daemonsets
     # caBundle value can be obtained with: kubectl config view --raw --minify --flatten -o jsonpath='{.clusters[].cluster.certificate-authority-data}'
     # caBundle:
+    # Annotations added to the ValidatingWebhookConfiguration. The webhook is served through the
+    # kube-apiserver, so to have cert-manager inject the caBundle instead of setting it above, use
+    # cert-manager.io/inject-apiserver-ca: "true" and leave caBundle unset.
+    annotations: {}
   group: admission.anchore.io
   version: v1beta1
   namespaceSelector:
