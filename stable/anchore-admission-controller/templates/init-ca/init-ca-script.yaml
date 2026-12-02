@@ -73,15 +73,14 @@ data:
     which jq &>/dev/null || { echo "Please install jq (https://stedolan.github.io/jq/)."; exit 1; }
     which cfssljson &>/dev/null || { echo "Please install cfssljson (https://github.com/cloudflare/cfssl))."; exit 1; }
 
-    # Idempotency: on upgrade, skip regeneration while the existing TLS material
-    # is still healthy, so the hook can run on every helm upgrade without
-    # churning certs. Install always regenerates: the APIService and Secret are
-    # applied with kubectl rather than owned by Helm, so they can outlive an
-    # uninstall (or point at another namespace) and must not short-circuit setup.
-    # The APIService caBundle is the source of truth for the CA, but the leaf in
-    # the Secret is checked too - certDays may be shorter than caDays, and the
-    # Secret may be missing or signed by a different CA.
-    IS_UPGRADE={{ .Release.IsUpgrade }}
+    # Reuse existing TLS material when it is still healthy, so the hook can run
+    # on install and on every helm upgrade without churning certs. The APIService
+    # and Secret are applied with kubectl rather than owned by Helm, so they can
+    # outlive an uninstall; a reinstall picks them back up only if they still
+    # belong to this release and verify end to end. The APIService caBundle is the
+    # source of truth for the CA, but the leaf in the Secret is checked too -
+    # certDays may be shorter than caDays, and the Secret may be missing or
+    # signed by a different CA.
     APISERVICE_NAME={{ .Values.apiService.version }}.{{ .Values.apiService.group }}
     APISERVICE_TARGET={{ .Release.Namespace }}/{{ template "anchore-admission-controller.fullname" . }}
     SERVING_SECRET={{ template "anchore-admission-controller.name" . }}-certs
@@ -89,9 +88,7 @@ data:
     RENEW_SECS=$(( RENEW_DAYS * 24 * 3600 ))
 
     function tls_material_is_healthy {
-        local target ca_b64 crt_b64
-        target=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.service.namespace}/{.spec.service.name}' 2>/dev/null) || { echo "APIService $APISERVICE_NAME not found."; return 1; }
-        [ "$target" = "$APISERVICE_TARGET" ] || { echo "APIService points at '$target', expected '$APISERVICE_TARGET'."; return 1; }
+        local ca_b64 crt_b64
         ca_b64=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.caBundle}' 2>/dev/null)
         [ -n "$ca_b64" ] && echo "$ca_b64" | base64 -d > /tmp/existing-ca.crt 2>/dev/null || { echo "APIService has no readable caBundle."; return 1; }
         crt_b64=$(kubectl -n {{ .Release.Namespace }} get secret "$SERVING_SECRET" -o jsonpath='{.data.tls\.crt}' 2>/dev/null)
@@ -101,14 +98,28 @@ data:
         openssl x509 -in /tmp/existing-tls.crt -noout -checkend "$RENEW_SECS" || { echo "Serving cert expires within ${RENEW_DAYS}d."; return 1; }
     }
 
-    if [ "$IS_UPGRADE" = "true" ]; then
-      if tls_material_is_healthy; then
-        echo "Existing CA and serving cert are valid for >${RENEW_DAYS}d; skipping regeneration."
+    if CURRENT_TARGET=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.spec.service.namespace}/{.spec.service.name}' 2>/dev/null); then
+      if [ "$CURRENT_TARGET" != "$APISERVICE_TARGET" ]; then
+        # The APIService name is cluster-wide. If it still routes to another
+        # release's live Service, taking it over would break that release, so
+        # stop and make the operator choose. A stale one (its Service is gone)
+        # is useless and is simply replaced below.
+        CURRENT_AVAILABLE=$(kubectl get apiservice "$APISERVICE_NAME" -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null || true)
+        if [ "$CURRENT_AVAILABLE" = "True" ]; then
+          echo "ERROR: APIService $APISERVICE_NAME is in use by '$CURRENT_TARGET', not '$APISERVICE_TARGET'."
+          echo "Only one admission controller release per cluster can own it. Uninstall the other release, or remove it explicitly with:"
+          echo "  kubectl delete apiservice $APISERVICE_NAME"
+          exit 1
+        fi
+        echo "APIService $APISERVICE_NAME points at unavailable '$CURRENT_TARGET'; replacing it."
+      elif tls_material_is_healthy; then
+        echo "Existing CA and serving cert are valid for >${RENEW_DAYS}d; reusing them."
         exit 0
+      else
+        echo "Existing TLS material needs renewal; regenerating CA and serving cert."
       fi
-      echo "Existing TLS material needs renewal; regenerating CA and serving cert."
     else
-      echo "Install: generating fresh CA and serving cert."
+      echo "No existing APIService $APISERVICE_NAME; generating fresh CA and serving cert."
     fi
 
     # create necessary TLS certificates:

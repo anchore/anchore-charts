@@ -161,11 +161,11 @@ initCa:
   # Validity of the serving leaf cert signed by the CA above. Should not exceed
   # caDays - the leaf is useless once its CA expires.
   certDays: 3650
-  # When rotateOnUpgrade is true, the init-ca Job reads the current APIService
-  # caBundle and the serving cert in the TLS Secret on upgrade, and skips
-  # regeneration only if the serving cert chains to that CA and both still have
-  # at least this many days of validity. Ignored when rotateOnUpgrade is false.
-  # Installs always generate fresh certs.
+  # Renewal window for the init-ca Job's reuse check. On install (and on upgrade
+  # when rotateOnUpgrade is true) the Job reuses the existing APIService caBundle
+  # and TLS Secret left by an earlier install only if the APIService targets this
+  # release's Service, the serving cert chains to that CA, and both still have at
+  # least this many days of validity; otherwise it regenerates.
   renewBeforeDays: 30
   # Define custom environment variables to pass to init-ca pod
   extraEnv: []

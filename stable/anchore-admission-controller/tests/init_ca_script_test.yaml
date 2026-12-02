@@ -34,24 +34,35 @@ tests:
           pattern: 'linux-amd64|linux/amd64'
 
   ## The APIService and TLS Secret are applied with kubectl, not owned by Helm, so they can outlive an
-  ## uninstall. If install honoured the skip-if-healthy shortcut, a reinstall would find the old
-  ## APIService, exit early, and never create this release's Secret - leaving the pod stuck mounting it.
-  - it: should always regenerate on install
+  ## uninstall. They may be reused only when the APIService still routes to this release's Service -
+  ## otherwise a reinstall into another namespace would exit early without ever creating its Secret.
+  - it: should reuse existing TLS material only when the APIService targets this release
     asserts:
       - matchRegex:
           path: data["init-ca.sh"]
-          pattern: '(?m)^IS_UPGRADE=false$'
+          pattern: 'if \[ "\$CURRENT_TARGET" != "\$APISERVICE_TARGET" \]; then'
       - matchRegex:
           path: data["init-ca.sh"]
-          pattern: 'if \[ "\$IS_UPGRADE" = "true" \]; then\n\s+if tls_material_is_healthy; then'
+          pattern: 'elif tls_material_is_healthy; then\n\s+echo "[^"]*reusing them\."\n\s+exit 0'
 
-  - it: should only consider skipping regeneration on upgrade
+  ## The APIService name is cluster-wide; repointing one that another release is still serving
+  ## would silently break that release, so the hook must stop instead.
+  - it: should refuse to take over an APIService another release is still serving
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'if \[ "\$CURRENT_AVAILABLE" = "True" \]; then\n(\s+echo .*\n)+\s+exit 1'
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'kubectl delete apiservice \$APISERVICE_NAME'
+
+  - it: should not depend on whether the release is an install or an upgrade
     release:
       upgrade: true
     asserts:
-      - matchRegex:
+      - notMatchRegex:
           path: data["init-ca.sh"]
-          pattern: '(?m)^IS_UPGRADE=true$'
+          pattern: 'IS_UPGRADE'
 
   ## certDays can be shorter than caDays, so a valid CA alone does not mean the serving cert is valid.
   - it: should check the serving cert in the Secret, not only the CA
