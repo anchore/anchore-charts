@@ -6177,6 +6177,32 @@ entries:
   ecs-inventory:
   - apiVersion: v2
     appVersion: 1.5.3
+    created: "2026-12-02T21:18:50.35665103Z"
+    description: A Helm chart for the Anchore ECS Inventory, which gathers an inventory
+      of images in use by Amazon Elastic Container Service (ECS).
+    digest: dbce58718d54ea7bd1c6b7fc14a77febfd7427fbe2627859b8ec4d8286149073
+    icon: https://anchore.com/wp-content/uploads/2016/08/anchore.png
+    keywords:
+    - analysis
+    - ecs
+    - docker
+    - anchore
+    - image
+    - inventory
+    - security
+    - scanner
+    maintainers:
+    - email: bradyt@anchore.com
+      name: btodhunter
+    - email: hung.nguyen@anchore.com
+      name: hn23
+    name: ecs-inventory
+    type: application
+    urls:
+    - https://github.com/anchore/anchore-charts/releases/download/ecs-inventory-0.1.4/ecs-inventory-0.1.4.tgz
+    version: 0.1.4
+  - apiVersion: v2
+    appVersion: 1.5.3
     created: "2026-10-23T16:46:03.100193246Z"
     description: A Helm chart for the Anchore ECS Inventory, which gathers an inventory
       of images in use by Amazon Elastic Container Service (ECS).
@@ -16535,4 +16561,4 @@ entries:
     urls:
     - https://github.com/anchore/anchore-charts/releases/download/kai-0.1.0/kai-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-02T20:06:27.298800387Z"
+generated: "2026-12-02T21:18:50.357356459Z"
