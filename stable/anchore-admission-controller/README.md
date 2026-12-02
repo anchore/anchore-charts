@@ -68,6 +68,11 @@ helm install --name <release name> --repo https://charts.anchore.io/stable ancho
 
 If you need to delete and re-install the chart, you will find the [cleanup script](files/cleanup.sh) useful.
 It will remove kubernetes objects which are not removed by a helm delete. Pass the release name as an argument.
+Without it, a re-install into the same namespace reuses the TLS certificate and APIService left behind, as long as they are still valid.
+
+Only one release of this chart can run per cluster: the `v1beta1.admission.anchore.io` APIService it registers is cluster-scoped.
+If another release is still serving it, the install fails with a message telling you to uninstall that release or run
+`kubectl delete apiservice v1beta1.admission.anchore.io`.
 
 ## Image Registry
 
@@ -218,11 +223,11 @@ Previous chart versions generated the admission controller's self-signed CA only
 - **New value** `initCa.renewBeforeDays` (default 30) controls the renewal window used by the reuse check on install and, with `rotateOnUpgrade`, on upgrade.
 - **Reinstalls reuse healthy certs.** The TLS Secret and APIService are created with `kubectl apply`, so `helm uninstall` leaves them behind. On install the Job now reuses them when they still belong to this release and verify end to end, instead of always minting new ones; anything missing, expired, or mismatched is regenerated.
 - **One release per cluster is enforced.** The `v1beta1.admission.anchore.io` APIService name is cluster-wide. If it still routes to another release's live Service, the init-ca Job fails with a message instead of taking it over. Uninstall the other release, or remove the APIService explicitly with `kubectl delete apiservice v1beta1.admission.anchore.io`, then retry. An APIService left pointing at a Service that no longer exists is replaced automatically.
-- **No new RBAC.** The existing init-ca Role/ClusterRole already covered the `get`/`patch` on `secrets`, `apiservices`, and `validatingwebhookconfigurations` the rotation flow needs.
+- **No new RBAC.** The existing init-ca Role/ClusterRole already covered the `get`/`patch` on `secrets`, `apiservices`, and `validatingwebhookconfigurations` the rotation flow needs. The unused `deployments` entry in the init-ca Role was removed; it named the core API group, where Deployments do not exist, so it never granted anything.
 
 **Upgrading from 0.9.x (default behavior):**
 
-No values changes required. The first `helm upgrade` to 0.10.0 runs the Job on install only (as before) and leaves your existing TLS Secret, APIService caBundle, and ValidatingWebhookConfiguration untouched. If your current install already has an expired CA, you will still need to rotate it out of band (see below) until you opt into automatic rotation.
+No values changes required. By default the init-ca Job does not run on `helm upgrade` (same as 0.9.x), so upgrading to 0.10.0 leaves your existing TLS Secret, APIService caBundle, and ValidatingWebhookConfiguration untouched. If your current install already has an expired CA, you will still need to rotate it out of band (see below) until you opt into automatic rotation.
 
 **Opting into automatic rotation on upgrade:**
 
@@ -230,7 +235,7 @@ Set `initCa.rotateOnUpgrade: true` in your values. The next `helm upgrade` will:
 
 - Detect that the existing CA or serving cert is near or past expiry (or missing, or mismatched) and regenerate a fresh CA + leaf.
 - Overwrite the `anchore-admission-controller-certs` Secret and the `APIService` caBundle in place (the Job uses `kubectl apply`, not Helm-managed resources).
-- Restart the admission controller Deployment to pick up the new leaf (brief interruption; `failurePolicy: Ignore` means admissions proceed without validation during the restart).
+- Let the running admission controller pick up the new leaf on its own - it watches its serving cert files and reloads them, so no pod restart is needed. Until the kubelet syncs the updated Secret into the pod (typically up to a minute or two), the API server already trusts only the new CA, so discovery of `admission.anchore.io` can briefly fail; `failurePolicy: Ignore` means admissions proceed without validation during that window.
 - On every subsequent upgrade, the hook re-runs but exits early when the CA and serving cert both still have `>initCa.renewBeforeDays` of validity — no churn.
 
 If you manually rotated the CA on a stuck install (hand-patched Secret + APIService caBundle), the hook sees a serving cert that chains to the patched CA with `>renewBeforeDays` of validity and leaves your manual rotation in place.

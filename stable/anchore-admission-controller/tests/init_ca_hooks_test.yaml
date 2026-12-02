@@ -1,0 +1,71 @@
+suite: Init CA Hook Tests
+templates:
+  - init-ca/init-ca-hook.yaml
+  - init-ca/init-ca-script.yaml
+  - init-ca/rbac.yaml
+release:
+  name: test-release
+  namespace: test-namespace
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+
+tests:
+  ## Every init-ca resource must share the same hook phases - if the Job ran on upgrade without its
+  ## ConfigMap or RBAC also being recreated, it would start with a stale script or no permissions.
+  - it: should run the init-ca hook on install only by default
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install
+
+  - it: should add pre-upgrade to every init-ca resource when rotateOnUpgrade is enabled
+    set:
+      initCa.rotateOnUpgrade: true
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+
+  - it: should recreate the init-ca resources before each hook run
+    set:
+      initCa.rotateOnUpgrade: true
+    asserts:
+      - matchRegex:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          pattern: before-hook-creation
+
+  ## Deployments live in the apps group; a core-group rule for them never granted anything.
+  - it: should only grant the init-ca Role access to secrets
+    template: init-ca/rbac.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: rules[0].resources
+          value:
+            - secrets
+
+  - it: should mint 10 year certs by default
+    template: init-ca/init-ca-script.yaml
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: 'openssl req -x509 -sha256 -new -nodes -days 3650 '
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '"expiry":"87600h"'
+
+  - it: should template the CA and serving cert validity separately
+    template: init-ca/init-ca-script.yaml
+    set:
+      initCa.caDays: 1825
+      initCa.certDays: 365
+    asserts:
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '-days 1825 '
+      - matchRegex:
+          path: data["init-ca.sh"]
+          pattern: '"expiry":"8760h"'

@@ -19,7 +19,7 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation
 rules:
 - apiGroups: [""] # "" indicates the core API group
-  resources: ["secrets", "deployments"]
+  resources: ["secrets"]
   verbs: ["get", "patch", "create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

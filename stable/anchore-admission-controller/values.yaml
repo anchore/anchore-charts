@@ -148,9 +148,11 @@ initCa:
   # pre-upgrade hook so the Job also runs on every upgrade; it is idempotent
   # and re-mints the CA + leaf only when the APIService caBundle or the
   # serving cert in the TLS Secret is missing, mismatched, expired, or within
-  # `renewBeforeDays` of expiring. Opt-in because
-  # the regeneration bounces the admission controller pod (brief interruption,
-  # covered by failurePolicy=Ignore) and overwrites any manually-rotated certs.
+  # `renewBeforeDays` of expiring. Healthy certs, including ones rotated by hand,
+  # are left in place. Opt-in because a regeneration is briefly disruptive: the
+  # running pod reloads the new serving cert from the Secret on its own, but
+  # until the kubelet syncs the mounted Secret (up to a minute or two) discovery
+  # of the APIService can fail; admissions proceed via failurePolicy=Ignore.
   rotateOnUpgrade: false
   # Validity of the self-signed CA that signs the admission controller's
   # serving cert. The CA cert is written into the APIService caBundle; once
