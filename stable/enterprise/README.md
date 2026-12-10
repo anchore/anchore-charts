@@ -1712,6 +1712,12 @@ For the latest updates and features in Anchore Enterprise, see the official [Rel
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
 
+### v4.7.0
+
+- Deploys Anchore Enterprise v6.4.0. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/640/) for more information.
+- Updates `anchoreConfig.analyzer.configFile.malware.clamav.max_scan_time` to `"<ALLOW_API_CONFIGURATION>"`, so the limit can be updated through the API/UI and its default is handled in the application itself. If you set this value previously, or set it going forward, your value is still respected. If you never set it, the effective limit changes from the chart's previous default of `1800000` (30 minutes) to the platform default of `7200000` (2 hours).
+- Fixed the object store / analysis archive migration job's `config.yaml` having drifted from `default_config.yaml`. `anchoreConfig.policy_engine.vulnerabilities.extended_support.rhel.versions` is also quoted now, matching `files/default_config.yaml`.
+
 ### v4.6.0
 
 - Added `kubectlImage.shell`, so the upgrade and object storage migration jobs can use a kubectl image that has no shell. Set it to `""` for a distroless image such as `registry.k8s.io/kubectl`, or to `/bin/sh` for a slim image such as `alpine/kubectl`. The default is unchanged. See [The kubectl Image Used by Upgrades](#the-kubectl-image-used-by-upgrades) for what shell-free mode gives up.
