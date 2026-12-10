@@ -181,6 +181,10 @@ should render additional audit uris when additionalResourceURIs is set:
           analyzer:
             enabled: true
             analyzer_scanner_config:
+              archive:
+                max_depth: null
+                max_disk_bytes: null
+                max_memory_bytes: null
               content_search:
                 enabled: true
                 layer_scope: squashed
@@ -200,9 +204,14 @@ should render additional audit uris when additionalResourceURIs is set:
                 layer_index_concurrency: null
               malware:
                 clamav:
+                  chunking_size_mb: 256
                   db_update_enabled: true
                   enabled: <ALLOW_API_CONFIGURATION>
-                  max_scan_time: 1800000
+                  max_files: 500000
+                  max_recursion: 64
+                  max_scan_size_mb: 4000
+                  max_scan_time: <ALLOW_API_CONFIGURATION>
+                parallel_workers: 2
               secret_search:
                 enabled: true
                 layer_scope: squashed
@@ -287,6 +296,7 @@ should render additional audit uris when additionalResourceURIs is set:
               archive_tasks: 43200
               document_view_collection_prune_watcher: 43200
               events_gc: 43200
+              handle_deployment_analysis_metrics: 30
               handle_deployment_metrics: 300
               handle_metrics: 60
               image_gc: 60
@@ -329,6 +339,7 @@ should render additional audit uris when additionalResourceURIs is set:
               object_store_bucket: "runtime_compliance_check"
             import_operation_expiration_days: 7
             analysis_queue_priority: <ALLOW_API_CONFIGURATION>
+            sbom_memory_budget_mb: 0
             analysis_archive:
               {}
             object_store:
@@ -885,6 +896,10 @@ should render the configmaps:
           analyzer:
             enabled: true
             analyzer_scanner_config:
+              archive:
+                max_depth: null
+                max_disk_bytes: null
+                max_memory_bytes: null
               content_search:
                 enabled: true
                 layer_scope: squashed
@@ -904,9 +919,14 @@ should render the configmaps:
                 layer_index_concurrency: null
               malware:
                 clamav:
+                  chunking_size_mb: 256
                   db_update_enabled: true
                   enabled: <ALLOW_API_CONFIGURATION>
-                  max_scan_time: 1800000
+                  max_files: 500000
+                  max_recursion: 64
+                  max_scan_size_mb: 4000
+                  max_scan_time: <ALLOW_API_CONFIGURATION>
+                parallel_workers: 2
               secret_search:
                 enabled: true
                 layer_scope: squashed
@@ -991,6 +1011,7 @@ should render the configmaps:
               archive_tasks: 43200
               document_view_collection_prune_watcher: 43200
               events_gc: 43200
+              handle_deployment_analysis_metrics: 30
               handle_deployment_metrics: 300
               handle_metrics: 60
               image_gc: 60
@@ -1033,6 +1054,7 @@ should render the configmaps:
               object_store_bucket: "runtime_compliance_check"
             import_operation_expiration_days: 7
             analysis_queue_priority: <ALLOW_API_CONFIGURATION>
+            sbom_memory_budget_mb: 0
             analysis_archive:
               {}
             object_store:
@@ -1745,6 +1767,10 @@ should render the correct dbConnectArgs when dbConnectArgs is set:
           analyzer:
             enabled: true
             analyzer_scanner_config:
+              archive:
+                max_depth: null
+                max_disk_bytes: null
+                max_memory_bytes: null
               content_search:
                 enabled: true
                 layer_scope: squashed
@@ -1764,9 +1790,14 @@ should render the correct dbConnectArgs when dbConnectArgs is set:
                 layer_index_concurrency: null
               malware:
                 clamav:
+                  chunking_size_mb: 256
                   db_update_enabled: true
                   enabled: <ALLOW_API_CONFIGURATION>
-                  max_scan_time: 1800000
+                  max_files: 500000
+                  max_recursion: 64
+                  max_scan_size_mb: 4000
+                  max_scan_time: <ALLOW_API_CONFIGURATION>
+                parallel_workers: 2
               secret_search:
                 enabled: true
                 layer_scope: squashed
@@ -1851,6 +1882,7 @@ should render the correct dbConnectArgs when dbConnectArgs is set:
               archive_tasks: 43200
               document_view_collection_prune_watcher: 43200
               events_gc: 43200
+              handle_deployment_analysis_metrics: 30
               handle_deployment_metrics: 300
               handle_metrics: 60
               image_gc: 60
@@ -1893,6 +1925,7 @@ should render the correct dbConnectArgs when dbConnectArgs is set:
               object_store_bucket: "runtime_compliance_check"
             import_operation_expiration_days: 7
             analysis_queue_priority: <ALLOW_API_CONFIGURATION>
+            sbom_memory_budget_mb: 0
             analysis_archive:
               {}
             object_store:

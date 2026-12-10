@@ -179,6 +179,10 @@ should render the configmaps for osaa migration if enabled:
           analyzer:
             enabled: true
             analyzer_scanner_config:
+              archive:
+                max_depth: null
+                max_disk_bytes: null
+                max_memory_bytes: null
               content_search:
                 enabled: true
                 layer_scope: squashed
@@ -198,9 +202,14 @@ should render the configmaps for osaa migration if enabled:
                 layer_index_concurrency: null
               malware:
                 clamav:
+                  chunking_size_mb: 256
                   db_update_enabled: true
                   enabled: <ALLOW_API_CONFIGURATION>
-                  max_scan_time: 1800000
+                  max_files: 500000
+                  max_recursion: 64
+                  max_scan_size_mb: 4000
+                  max_scan_time: <ALLOW_API_CONFIGURATION>
+                parallel_workers: 2
               secret_search:
                 enabled: true
                 layer_scope: squashed
@@ -285,6 +294,7 @@ should render the configmaps for osaa migration if enabled:
               archive_tasks: 43200
               document_view_collection_prune_watcher: 43200
               events_gc: 43200
+              handle_deployment_analysis_metrics: 30
               handle_deployment_metrics: 300
               handle_metrics: 60
               image_gc: 60
@@ -327,6 +337,7 @@ should render the configmaps for osaa migration if enabled:
               object_store_bucket: "runtime_compliance_check"
             import_operation_expiration_days: 7
             analysis_queue_priority: <ALLOW_API_CONFIGURATION>
+            sbom_memory_budget_mb: 0
             analysis_archive:
               {}
             object_store:
@@ -882,6 +893,10 @@ should render the configmaps for osaa migration if enabled:
           analyzer:
             enabled: true
             analyzer_scanner_config:
+              archive:
+                max_depth: null
+                max_disk_bytes: null
+                max_memory_bytes: null
               content_search:
                 enabled: true
                 layer_scope: squashed
@@ -901,9 +916,14 @@ should render the configmaps for osaa migration if enabled:
                 layer_index_concurrency: null
               malware:
                 clamav:
+                  chunking_size_mb: 256
                   db_update_enabled: true
                   enabled: <ALLOW_API_CONFIGURATION>
-                  max_scan_time: 1800000
+                  max_files: 500000
+                  max_recursion: 64
+                  max_scan_size_mb: 4000
+                  max_scan_time: <ALLOW_API_CONFIGURATION>
+                parallel_workers: 2
               secret_search:
                 enabled: true
                 layer_scope: squashed
@@ -988,6 +1008,7 @@ should render the configmaps for osaa migration if enabled:
               archive_tasks: 43200
               document_view_collection_prune_watcher: 43200
               events_gc: 43200
+              handle_deployment_analysis_metrics: 30
               handle_deployment_metrics: 300
               handle_metrics: 60
               image_gc: 60
@@ -1030,6 +1051,7 @@ should render the configmaps for osaa migration if enabled:
               object_store_bucket: "runtime_compliance_check"
             import_operation_expiration_days: 7
             analysis_queue_priority: <ALLOW_API_CONFIGURATION>
+            sbom_memory_budget_mb: 0
             analysis_archive:
               compression:
                 enabled: true
@@ -1129,12 +1151,17 @@ should render the configmaps for osaa migration if enabled:
             policy_evaluation_cache_ttl: 3600
             enable_package_db_load: false
             enable_user_base_image: true
+            sbom_memory_budget_mb: 0
             vulnerabilities:
               nvd_fallback_to_secondary_cvss: <ALLOW_API_CONFIGURATION>
+              scan_wait_timeout_seconds: 1800
               extended_support:
                 rhel:
                   enabled: <ALLOW_API_CONFIGURATION>
-                  versions: <ALLOW_API_CONFIGURATION>
+                  versions: "<ALLOW_API_CONFIGURATION>"
+                ubuntu:
+                  enabled: <ALLOW_API_CONFIGURATION>
+                  versions: "<ALLOW_API_CONFIGURATION>"
               matching:
                 exclude:
                   providers: []
@@ -1376,6 +1403,11 @@ should render the configmaps for osaa migration if enabled:
               service_heartbeat: 60
               system_config_environment_watcher: 20
               system_config_refresh_watcher: 20
+              vendor_vex_sync: ${ANCHORE_DATA_SYNCER_VENDOR_VEX_SYNC_INTERVAL}
+            datasets:
+              vendor_vex_canonical:
+                enabled: ${ANCHORE_DATA_SYNCER_VENDOR_VEX_CANONICAL_ENABLED}
+                url: ${ANCHORE_DATA_SYNCER_VENDOR_VEX_CANONICAL_URL}
             external_hostname: null
             external_port: null
             external_tls: false
