@@ -180,6 +180,7 @@ services:
       object_store_bucket: "runtime_compliance_check"
     import_operation_expiration_days: {{ .Values.anchoreConfig.catalog.import_operation_expiration_days }}
     analysis_queue_priority: {{ .Values.anchoreConfig.catalog.analysis_queue_priority }}
+    sbom_memory_budget_mb: {{ .Values.anchoreConfig.catalog.sbom_memory_budget_mb }}
     analysis_archive: {{- include "enterprise.storageConfig" (dict "storeConfig" .Values.anchoreConfig.catalog.analysis_archive "envPrefix" "ANCHORE_ANALYSIS_ARCHIVE" "storeName" "analysis_archive" "context" .) | nindent 6 }}
     object_store: {{- include "enterprise.storageConfig" (dict "storeConfig" .Values.anchoreConfig.catalog.object_store "envPrefix" "ANCHORE_OBJECT_STORE" "storeName" "object_store" "context" .) | nindent 6 }}
     document_views: {{- toYaml .Values.anchoreConfig.catalog.document_views | nindent 6 }}
