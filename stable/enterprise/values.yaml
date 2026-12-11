@@ -655,7 +655,7 @@ anchoreConfig:
     ## malware.clamav.max_files: Max objects ClamAV examines within a single scan target, counted recursively through archives. 0 removes the limit. Exceeding it is reported as a failed analysis, not a clean result
     ## malware.clamav.max_recursion: Levels of nested archives ClamAV opens within a single scan target; the layer and its scan chunk count as two of them. Exceeding it is reported as a failed analysis, not a clean result
     ## malware.clamav.max_scan_time: Max time in ms ClamAV spends on a single scan target (one chunk of one layer), not the whole image. 0 removes the limit
-    ## malware.clamav.max_scan_size_mb: Max data in MB ClamAV reads while scanning a single scan target, counting what archives expand to. Can only be raised from 4000; unlike max_scan_time and max_files, 0 does not remove it
+    ## malware.clamav.max_scan_size_mb: Max data in MB ClamAV reads while scanning a single scan target, counting what archives expand to. 0 removes the limit; any other value must be at least 4000, because a scan chunk is up to 2 GiB before its archives are opened
     ## malware.clamav.chunking_size_mb: Expanded layer size in MB at which a layer is divided into a whole multiple of malware.parallel_workers chunks for parallel scanning. Sets when a layer is divided, not how large its chunks are
     ## ref: https://docs.anchore.com/current/docs/compliance_management/policy_gates/#gate-files
     ## ref: https://docs.anchore.com/current/docs/overview/concepts/images/analysis/malware_scanning/
@@ -706,7 +706,7 @@ anchoreConfig:
           chunking_size_mb: "<ALLOW_API_CONFIGURATION>"  # 256
           max_files: "<ALLOW_API_CONFIGURATION>"  # 500000
           max_recursion: "<ALLOW_API_CONFIGURATION>"  # 64
-          max_scan_size_mb: "<ALLOW_API_CONFIGURATION>"  # 4000
+          max_scan_size_mb: "<ALLOW_API_CONFIGURATION>"  # 16000
           max_scan_time: "<ALLOW_API_CONFIGURATION>"  # 7200000
 
   catalog:
