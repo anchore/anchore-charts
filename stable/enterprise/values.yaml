@@ -645,14 +645,28 @@ anchoreConfig:
 
     ## @param anchoreConfig.analyzer.configFile [object] Custom Anchore Analyzer configuration file contents in YAML
     ## Configures syft, content search, file contents, secret search, and malware scanning
+    ## The archive.* keys, malware.parallel_workers and the malware.clamav.* limits are left unset so Anchore Enterprise supplies the default; the trailing comment on each shows that default as of 6.4.0.
     ## image_read.layer_fetch_concurrency: Max image layers downloaded+decompressed concurrently during an image read; lower reduces peak memory. null = 1 for registry sources, else one-per-CPU capped at 8
     ## image_read.layer_index_concurrency: Max image layers indexed concurrently during an image read; lower reduces peak memory. null = one-per-CPU capped at 8
+    ## archive.max_depth: Catalog packages inside nested archives (tar, tar.gz, zip, ...). 0 or unset disables it, -1 enables it to the deepest supported level (16); other values are not supported. Increases analysis time, memory and scratch disk use
+    ## archive.max_memory_bytes: Archive content held in memory at once before spilling to scratch disk. 0 holds none, -1 is unbounded. The default as of 6.4.0 is 2GB
+    ## archive.max_disk_bytes: Archive content written to the analyzer tmp_dir at once; archives that do not fit are skipped and reported as unknowns. 0 writes none, -1 is unbounded. The default as of 6.4.0 is 100GB
+    ## malware.parallel_workers: Number of image layers, or chunks of a layer, scanned for malware at once. 1 scans one at a time; 2-99 scan that many concurrently
+    ## malware.clamav.max_files: Max objects ClamAV examines within a single scan target, counted recursively through archives. 0 removes the limit. Exceeding it is reported as a failed analysis, not a clean result
+    ## malware.clamav.max_recursion: Levels of nested archives ClamAV opens within a single scan target; the layer and its scan chunk count as two of them. Exceeding it is reported as a failed analysis, not a clean result
+    ## malware.clamav.max_scan_time: Max time in ms ClamAV spends on a single scan target (one chunk of one layer), not the whole image. 0 removes the limit
+    ## malware.clamav.max_scan_size_mb: Max data in MB ClamAV reads while scanning a single scan target, counting what archives expand to. 0 removes the limit; any other value must be at least 4000, because a scan chunk is up to 2 GiB before its archives are opened
+    ## malware.clamav.chunking_size_mb: Expanded layer size in MB at which a layer is divided into a whole multiple of malware.parallel_workers chunks for parallel scanning. Sets when a layer is divided, not how large its chunks are
     ## ref: https://docs.anchore.com/current/docs/compliance_management/policy_gates/#gate-files
     ## ref: https://docs.anchore.com/current/docs/overview/concepts/images/analysis/malware_scanning/
     ##
     configFile:
       syft:
         parallel_workers: 2
+      archive:
+        max_depth: "<ALLOW_API_CONFIGURATION>"  # null
+        max_disk_bytes: "<ALLOW_API_CONFIGURATION>"  # null
+        max_memory_bytes: "<ALLOW_API_CONFIGURATION>"  # null
       image_read:
         layer_fetch_concurrency: null
         layer_index_concurrency: null
@@ -685,10 +699,15 @@ anchoreConfig:
           - "DOCKER_AUTH=(?i).*\"auth\": *\".+\""
           - "API_KEY=(?i).*api(-|_)key( *=+ *).*(?<![A-Z0-9])[A-Z0-9]{20,60}(?![A-Z0-9]).*"
       malware:
+        parallel_workers: "<ALLOW_API_CONFIGURATION>"  # 2
         clamav:
           enabled: "<ALLOW_API_CONFIGURATION>"  # false
           db_update_enabled: true
-          max_scan_time: 1800000
+          chunking_size_mb: "<ALLOW_API_CONFIGURATION>"  # 256
+          max_files: "<ALLOW_API_CONFIGURATION>"  # 500000
+          max_recursion: "<ALLOW_API_CONFIGURATION>"  # 64
+          max_scan_size_mb: "<ALLOW_API_CONFIGURATION>"  # 16000
+          max_scan_time: "<ALLOW_API_CONFIGURATION>"  # 7200000
 
   catalog:
     ## @param anchoreConfig.catalog.extendedConfig appends additional configs to the catalog service's Anchore configs
@@ -712,6 +731,9 @@ anchoreConfig:
     ## 'api' will prioritize API requested image/source adds or imports over subscription based jobs such as repo watcher, tag watcher, or runtime inventory watcher.
     analysis_queue_priority: "<ALLOW_API_CONFIGURATION>"  # fair
 
+    ## @param anchoreConfig.catalog.sbom_memory_budget_mb Soft cap (MiB) on concurrent SBOM memory in the catalog. 0 disables; a positive value sets MiB (around 85% of container memory, at least 1 GiB headroom); -1 auto-sizes from the container memory limit at startup
+    sbom_memory_budget_mb: "<ALLOW_API_CONFIGURATION>"  # 0
+
     ## @param anchoreConfig.catalog.cycle_timers [object] Cycle timers for the catalog service
     ##
     cycle_timers:
@@ -721,7 +743,8 @@ anchoreConfig:
       archive_tasks: 43200
       document_view_collection_prune_watcher: 43200
       events_gc: 43200
-      handle_deployment_metrics: 300
+      handle_deployment_analysis_metrics: "<ALLOW_API_CONFIGURATION>"  # 30
+      handle_deployment_metrics: "<ALLOW_API_CONFIGURATION>"  # 1800
       handle_metrics: 60
       image_gc: 60
       image_watcher: 3600

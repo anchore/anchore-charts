@@ -1128,6 +1128,7 @@ To restore your deployment to using your previous driver configurations:
 | `anchoreConfig.catalog.external_port`                                                                      | External port for the service                                                                                                                                                                                                      | `nil`                       |
 | `anchoreConfig.catalog.account_prometheus_metrics`                                                         | Enable per-account image status prometheus metrics.                                                                                                                                                                                | `<ALLOW_API_CONFIGURATION>` |
 | `anchoreConfig.catalog.analysis_queue_priority`                                                            | Allow prioritization of new analysis jobs based on the ingress method.                                                                                                                                                             | `<ALLOW_API_CONFIGURATION>` |
+| `anchoreConfig.catalog.sbom_memory_budget_mb`                                                              | Soft cap (MiB) on concurrent SBOM memory in the catalog. 0 disables; a positive value sets MiB (around 85% of container memory, at least 1 GiB headroom); -1 auto-sizes from the container memory limit at startup                 | `<ALLOW_API_CONFIGURATION>` |
 | `anchoreConfig.catalog.cycle_timers`                                                                       | Cycle timers for the catalog service                                                                                                                                                                                               | `{}`                        |
 | `anchoreConfig.catalog.event_log`                                                                          | Event log for webhooks, YAML configuration                                                                                                                                                                                         | `{}`                        |
 | `anchoreConfig.catalog.document_views`                                                                     | Document views generation configuration                                                                                                                                                                                            | `{}`                        |
@@ -1710,6 +1711,14 @@ For the latest updates and features in Anchore Enterprise, see the official [Rel
 - **Major Chart Version Change (e.g., v0.1.2 -> v1.0.0)**: Signifies an incompatible breaking change that necessitates manual intervention, such as updates to your values file or data migrations.
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
+
+### v4.7.0
+
+- Deploys Anchore Enterprise v6.4.0. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/640/) for more information.
+- Updates the values of the following to `"<ALLOW_API_CONFIGURATION>"`, so the chart no longer pins them and Anchore Enterprise supplies the default instead. Any changes to these values will still be respected (ie. if you changed it previously or going forward). Both were pinned at a value Anchore Enterprise has since changed, so an install that never set them will see a behaviour change on upgrade.
+  - `anchoreConfig.analyzer.configFile.malware.clamav.max_scan_time`, from `1800000` (30 minutes) to platform managed -`7200000` (2 hours) as of 6.4.0
+  - `anchoreConfig.catalog.cycle_timers.handle_deployment_metrics`, from `300` seconds to platform managed - `1800` seconds as of 6.4.0
+- Fixed the object store / analysis archive migration job's `config.yaml` having drifted from `default_config.yaml`. `anchoreConfig.policy_engine.vulnerabilities.extended_support.rhel.versions` is also quoted now, matching `files/default_config.yaml`.
 
 ### v4.6.0
 
