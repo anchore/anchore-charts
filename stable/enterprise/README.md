@@ -1397,6 +1397,8 @@ For the latest updates and features in Anchore Enterprise, see the official [Rel
 - Deploys Anchore Enterprise v5.27.6. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/5276/) for more information.
 #### V3.25.7
 - Deploys Anchore Enterprise v5.27.7. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/5277/) for more information.
+#### V3.25.8
+- Deploys Anchore Enterprise v5.27.8. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/5278/) for more information.
 
 ### V3.24.x
 #### V3.24.0
