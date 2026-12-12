@@ -21,11 +21,11 @@ global:
 ## Only one of digest or tag should be used if using image.tag / image.digest, if both are specified it will default to using tag
 ## Ensure tag value is quoted so it's interpreted as a string
 ##
-image: docker.io/anchore/enterprise@sha256:a285112668a82053bd963eeb7afe29784dfec32a802b9a94feb425367f99c0a0
+image: docker.io/anchore/enterprise@sha256:56f7740d3a38c2f5f561fc4223097c799ce365ea741e21f3cf657b98daddbf1b
   # registry: docker.io
   # repository: anchore/enterprise
-  # tag: "v5.27.7"
-  # digest: sha256:a285112668a82053bd963eeb7afe29784dfec32a802b9a94feb425367f99c0a0
+  # tag: "v5.27.8"
+  # digest: sha256:56f7740d3a38c2f5f561fc4223097c799ce365ea741e21f3cf657b98daddbf1b
 
 ## @param imagePullPolicy Image pull policy used by all deployments
 ## ref: https://kubernetes.io/docs/concepts/containers/images/#image-pull-policy

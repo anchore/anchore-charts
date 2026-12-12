@@ -637,6 +637,6 @@ should render proper initContainers:
           valueFrom:
             fieldRef:
               fieldPath: metadata.name
-      image: docker.io/anchore/enterprise@sha256:a285112668a82053bd963eeb7afe29784dfec32a802b9a94feb425367f99c0a0
+      image: docker.io/anchore/enterprise@sha256:56f7740d3a38c2f5f561fc4223097c799ce365ea741e21f3cf657b98daddbf1b
       imagePullPolicy: IfNotPresent
       name: wait-for-db
