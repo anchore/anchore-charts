@@ -42,8 +42,8 @@ global:
 image:
   registry: ""
   repository: anchore/enterprise
-  digest: sha256:a3bc20e9e0d6ea9939be39f9d79142ce4cc9988cb4f6981d113eefe22ccf58a8
-  tag: ""  # v6.3.3
+  digest: sha256:0548b9fa3af0f3f2ee4c732f110049b9e177ddb106da07322290e0b02d78740e
+  tag: ""  # v6.4.0
 
 ## @param imagePullPolicy Image pull policy used by all deployments
 ## ref: https://kubernetes.io/docs/concepts/containers/images/#image-pull-policy
@@ -2304,8 +2304,8 @@ ui:
   image:
     registry: ""
     repository: anchore/enterprise-ui
-    digest: sha256:57e5adbf2a023c32db7678f3bd3ae0188db3428c6143b626a3c1cb0227e666cb
-    tag: ""  # v6.3.1
+    digest: sha256:61ffd1f45e73a9e265061ebe092588b82adc0efb551c0b2ce9c8ee555583454a
+    tag: ""  # v6.4.0
 
   ## @param ui.imagePullPolicy Image pull policy for Anchore UI image
   ##
