@@ -76,11 +76,11 @@ spec:
           command: ["/bin/bash", "-c"]
           args:
             - |
-              CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
               {{- if .Values.anchoreConfig.database.ssl }}
-              CONNSTR=${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}
+              CONNSTR="${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}"
               {{- with .Values.anchoreConfig.database.sslRootCertFileName }}
-              CONNSTR=${CONNSTR}\&sslrootcert=/home/anchore/certs/{{ . }}
+              CONNSTR="${CONNSTR}&sslrootcert=/home/anchore/certs/{{ . }}"
               {{- end }}
               {{- end }}
               # Wait for the database to pass the pre-upgrade check, gating on the
@@ -145,12 +145,20 @@ spec:
           args:
           {{- if not .Values.anchoreConfig.database.ssl }}
             - |
-              {{ print (include "enterprise.doSourceFile" .) }} anchore-enterprise-manager db --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" upgrade --dontask;
+              {{ print (include "enterprise.doSourceFile" .) }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              anchore-enterprise-manager db --db-connect "${CONNSTR}" upgrade --dontask;
           {{- else if eq .Values.anchoreConfig.database.sslMode "require"}}
             - |
-              {{ print (include "enterprise.doSourceFile" .) }} anchore-enterprise-manager db --db-use-ssl --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"?sslmode={{- .Values.anchoreConfig.database.sslMode }} upgrade --dontask;
+              {{ print (include "enterprise.doSourceFile" .) }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              CONNSTR="${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}"
+              anchore-enterprise-manager db --db-use-ssl --db-connect "${CONNSTR}" upgrade --dontask;
           {{- else }}
             - |
-              {{ print (include "enterprise.doSourceFile" .) }} anchore-enterprise-manager db --db-use-ssl --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"?sslmode={{- .Values.anchoreConfig.database.sslMode -}}\&sslrootcert=/home/anchore/certs/{{- .Values.anchoreConfig.database.sslRootCertFileName }} upgrade --dontask;
+              {{ print (include "enterprise.doSourceFile" .) }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              CONNSTR="${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}&sslrootcert=/home/anchore/certs/{{ .Values.anchoreConfig.database.sslRootCertFileName }}"
+              anchore-enterprise-manager db --db-use-ssl --db-connect "${CONNSTR}" upgrade --dontask;
           {{- end }}
 {{- end -}}

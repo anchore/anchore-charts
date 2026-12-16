@@ -82,11 +82,11 @@ spec:
           command: ["/bin/bash", "-c"]
           args:
             - |
-              CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
               {{- if .Values.anchoreConfig.database.ssl }}
-              CONNSTR=${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}
+              CONNSTR="${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}"
               {{- with .Values.anchoreConfig.database.sslRootCertFileName }}
-              CONNSTR=${CONNSTR}\&sslrootcert=/home/anchore/certs/{{ . }}
+              CONNSTR="${CONNSTR}&sslrootcert=/home/anchore/certs/{{ . }}"
               {{- end }}
               {{- end }}
               # Wait for the database to pass the pre-upgrade check, gating on the
@@ -153,19 +153,21 @@ spec:
             - "-c"
             - |
               echo "checking destination config..."
-            {{- print (include "enterprise.doSourceFile" .) | nindent 14 }} anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" check /config/dest-config.yaml
+              {{- print (include "enterprise.doSourceFile" .) | nindent 14 }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" check /config/dest-config.yaml
           {{- if .Values.osaaMigrationJob.objectStoreMigration.run }}
               echo "running object store migration"
-            {{- print (include "enterprise.doSourceFile" .) | nindent 14 }} anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate /config/config.yaml /config/dest-config.yaml --dontask
+              anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate /config/config.yaml /config/dest-config.yaml --dontask
           {{- end }}
         {{- if .Values.osaaMigrationJob.analysisArchiveMigration.run }}
               echo "running analysis archive migration"
           {{- if eq .Values.osaaMigrationJob.analysisArchiveMigration.mode "to_analysis_archive" }}
               echo "running in to_analysis_archive mode (migrating source to dest using driver located in dest analysis archive section)"
-            {{- print (include "enterprise.doSourceFile" .) | nindent 14 }} anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate --to-analysis-archive --bucket {{ .Values.osaaMigrationJob.analysisArchiveMigration.bucket }} /config/config.yaml /config/dest-config.yaml --dontask
+              anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate --to-analysis-archive --bucket {{ .Values.osaaMigrationJob.analysisArchiveMigration.bucket }} /config/config.yaml /config/dest-config.yaml --dontask
           {{- else if eq .Values.osaaMigrationJob.analysisArchiveMigration.mode "from_analysis_archive" }}
               echo "running in from_analysis_archive mode (migrating source to dest using driver located in source analysis archive section)"
-            {{- print (include "enterprise.doSourceFile" .) | nindent 14 }} anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate --from-analysis-archive --bucket {{ .Values.osaaMigrationJob.analysisArchiveMigration.bucket }} /config/config.yaml /config/dest-config.yaml --dontask
+              anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate --from-analysis-archive --bucket {{ .Values.osaaMigrationJob.analysisArchiveMigration.bucket }} /config/config.yaml /config/dest-config.yaml --dontask
           {{- end }}
         {{- end }}
               echo "migration complete"
