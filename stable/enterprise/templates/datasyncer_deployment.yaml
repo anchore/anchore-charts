@@ -1,4 +1,7 @@
 {{- $component := "dataSyncer" -}}
+{{- if lt (int .Values.dataSyncer.replicaCount) 1 }}
+{{- fail "dataSyncer.replicaCount must be at least 1: the policy engine will not start without the data syncer. To stop automatic data syncing, set anchoreConfig.data_syncer.auto_sync_enabled: false instead." }}
+{{- end }}
 
 apiVersion: apps/v1
 kind: Deployment

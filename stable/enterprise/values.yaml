@@ -1677,7 +1677,7 @@ componentCatalog:
 ## @section Anchore DataSyncer k8s Deployment Parameters
 #########################################################
 dataSyncer:
-  ## @param dataSyncer.replicaCount Number of replicas for the Anchore DataSyncer deployment
+  ## @param dataSyncer.replicaCount Number of replicas for the Anchore DataSyncer deployment (must be at least 1; set anchoreConfig.data_syncer.auto_sync_enabled=false to disable syncing)
   ##
   replicaCount: 1
 
