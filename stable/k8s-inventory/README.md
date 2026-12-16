@@ -126,6 +126,7 @@ This chart takes the dict form only — `image.pullPolicy` lives in the same dic
 | `probes.readiness.successThreshold`   | Success threshold for the readiness probe                                                                               | `1`                     |
 | `extraVolumes`                        | mounts additional volumes to each pod                                                                                   | `[]`                    |
 | `extraVolumeMounts`                   | mounts additional volumes to each pod                                                                                   | `[]`                    |
+| `extraEnv`                            | extra environment variables. These will be set on all containers.                                                       | `[]`                    |
 | `useExistingSecret`                   | Specify whether to use an existing secret                                                                               | `false`                 |
 | `existingSecretName`                  | if using an existing secret, specify the existing secret name                                                           | `""`                    |
 
@@ -175,7 +176,7 @@ This chart takes the dict form only — `image.pullPolicy` lives in the same dic
 | `k8sInventory.anchore.user`                                             | the username of the anchore platform. The user specified should have the inventory-agent RBAC permissions but could also be admin full-control, or read-write | `""`             |
 | `k8sInventory.anchore.password`                                         | the password of the anchore platform                                                                                                                          | `""`             |
 | `k8sInventory.anchore.account`                                          | the account to send data to                                                                                                                                   | `admin`          |
-| `k8sInventory.anchore.http.insecure`                                    | whether or not anchore is using ssl/tls                                                                                                                       | `true`           |
+| `k8sInventory.anchore.http.insecure`                                    | skip TLS certificate verification when connecting to Anchore                                                                                                  | `false`          |
 | `k8sInventory.anchore.http.timeoutSeconds`                              | the amount of time in seconds before timing out                                                                                                               | `10`             |
 
 ## Release Notes
@@ -183,6 +184,11 @@ This chart takes the dict form only — `image.pullPolicy` lives in the same dic
 - **Major Chart Version Change (e.g., v0.1.2 -> v1.0.0)**: Signifies an incompatible breaking change that necessitates manual intervention, such as updates to your values file or data migrations.
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
+
+### v0.7.4
+
+- `k8sInventory.anchore.http.insecure` now defaults to `false`, so TLS certificates are verified by default. If your Anchore endpoint uses a self-signed certificate, either set `k8sInventory.anchore.http.insecure=true` or add your CA with `extraEnv` (for example `SSL_CERT_FILE`).
+- Adds `extraEnv` for passing additional environment variables to the k8s-inventory container, such as `SSL_CERT_FILE` pointing at a mounted CA bundle.
 
 ### v0.7.2
 
