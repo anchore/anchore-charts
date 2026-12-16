@@ -1712,6 +1712,10 @@ For the latest updates and features in Anchore Enterprise, see the official [Rel
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
 
+### v4.7.1
+
+- The post-upgrade hook job now honors `upgradeJob.ttlSecondsAfterFinished`, matching the pre-upgrade hook job. The default is `-1` (do not delete the job automatically); set it to `0` to delete it immediately after completion. Also fixed the inline values comment that incorrectly described the default as `0`.
+
 ### v4.7.0
 
 - Deploys Anchore Enterprise v6.4.0. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/640/) for more information.

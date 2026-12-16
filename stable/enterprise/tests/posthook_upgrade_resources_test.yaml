@@ -352,3 +352,27 @@ tests:
       - equal:
           path: spec.strategy.type
           value: Recreate
+
+  - it: should not set ttlSecondsAfterFinished by default
+    template: hooks/post-upgrade/upgrade_job.yaml
+    asserts:
+      - notExists:
+          path: spec.ttlSecondsAfterFinished
+
+  - it: should set ttlSecondsAfterFinished when configured
+    template: hooks/post-upgrade/upgrade_job.yaml
+    set:
+      upgradeJob.ttlSecondsAfterFinished: 600
+    asserts:
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 600
+
+  - it: should set ttlSecondsAfterFinished to 0 when configured
+    template: hooks/post-upgrade/upgrade_job.yaml
+    set:
+      upgradeJob.ttlSecondsAfterFinished: 0
+    asserts:
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 0

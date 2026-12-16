@@ -2594,7 +2594,7 @@ upgradeJob:
   #     - "cache.internal"
 
   ## @param upgradeJob.ttlSecondsAfterFinished The time period in seconds the upgrade job, and it's related pods should be retained for
-  ## Defaults to 0 == immediate deletion after completion
+  ## Defaults to -1 == jobs are not deleted automatically; set this to 0 to delete immediately after completion
   ## Set this to -1 to disable deleting the job automatically (NOTE: This can cause issues with upgrades)
   ##
   ttlSecondsAfterFinished: -1
