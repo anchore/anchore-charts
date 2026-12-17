@@ -16379,6 +16379,28 @@ entries:
   kai:
   - apiVersion: v2
     appVersion: 0.5.0
+    created: "2026-12-17T19:16:12.467326154Z"
+    deprecated: true
+    description: A Helm chart for Kubernetes Automated Inventory, which describes
+      which images are in use in a given Kubernetes Cluster
+    digest: fb8b9b582545a0b10de31788d8d16d57bc71acf7738c7cd35c935cb94f3a2c84
+    home: https://anchore.com
+    icon: https://anchoreprd.wpengine.com/wp-content/uploads/2021/12/favicon.png
+    keywords:
+    - analysis
+    - docker
+    - anchore
+    - anchore-engine
+    - image
+    - inventory
+    - security
+    - scanner
+    name: kai
+    urls:
+    - https://github.com/anchore/anchore-charts/releases/download/kai-0.5.2/kai-0.5.2.tgz
+    version: 0.5.2
+  - apiVersion: v2
+    appVersion: 0.5.0
     created: "2023-09-19T22:14:50.738972312Z"
     description: A Helm chart for Kubernetes Automated Inventory, which describes
       which images are in use in a given Kubernetes Cluster
@@ -16721,4 +16743,4 @@ entries:
     urls:
     - https://github.com/anchore/anchore-charts/releases/download/kai-0.1.0/kai-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-15T22:56:43.735341466Z"
+generated: "2026-12-17T19:16:12.467813258Z"
