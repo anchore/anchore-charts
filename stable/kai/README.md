@@ -1,4 +1,7 @@
 # KAI Helm Chart
+
+> :exclamation: **WARNING:** This chart has been deprecated and is no longer maintained. KAI has been replaced by [K8s Inventory](https://github.com/anchore/k8s-inventory); please use the [k8s-inventory](https://github.com/anchore/anchore-charts/tree/main/stable/k8s-inventory) chart instead.
+
 KAI is the foundation of Anchore Enterprise's Runtime Inventory feature. Running KAI via Helm is a great way to retrieve your Kubernetes Image inventory without providing Cluster Credentials to Anchore.
 
 KAI runs as a read-only service account in the cluster it's deployed to.
