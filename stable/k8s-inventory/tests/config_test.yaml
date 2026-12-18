@@ -1,0 +1,43 @@
+suite: k8s-inventory configuration tests
+release:
+  name: test-release
+  namespace: test-namespace
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+set:
+  k8sInventory.anchore.url: http://anchore:8228
+  k8sInventory.anchore.user: admin
+  k8sInventory.anchore.password: pw
+  image.tag: "v9.9.9"
+
+tests:
+  - it: should verify TLS certificates by default
+    template: configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?s)http:\\s+insecure: false"
+
+  - it: should allow skipping TLS certificate verification
+    template: configmap.yaml
+    set:
+      k8sInventory.anchore.http.insecure: true
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?s)http:\\s+insecure: true"
+
+  - it: should add extra environment variables to the deployment
+    template: deployment.yaml
+    documentIndex: 0
+    set:
+      extraEnv:
+        - name: SSL_CERT_FILE
+          value: /etc/ssl/certs/ca.crt
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_FILE
+            value: /etc/ssl/certs/ca.crt

@@ -147,6 +147,12 @@ extraVolumeMounts: []
 #   subPath: certs
 #   readOnly: true
 
+## @param extraEnv extra environment variables. These will be set on all containers.
+### - name: SSL_CERT_FILE
+###   value: /etc/ssl/certs/ca.crt
+##
+extraEnv: []
+
 ## @param useExistingSecret Specify whether to use an existing secret
 ##
 useExistingSecret: false
@@ -294,7 +300,7 @@ k8sInventory:
   ## @param k8sInventory.anchore.user the username of the anchore platform. The user specified should have the inventory-agent RBAC permissions but could also be admin full-control, or read-write
   ## @param k8sInventory.anchore.password the password of the anchore platform
   ## @param k8sInventory.anchore.account the account to send data to
-  ## @param k8sInventory.anchore.http.insecure whether or not anchore is using ssl/tls
+  ## @param k8sInventory.anchore.http.insecure skip TLS certificate verification when connecting to Anchore
   ## @param k8sInventory.anchore.http.timeoutSeconds the amount of time in seconds before timing out
   ##
   anchore:
@@ -303,5 +309,5 @@ k8sInventory:
     password: ""
     account: "admin"
     http:
-      insecure: true
+      insecure: false
       timeoutSeconds: 10
