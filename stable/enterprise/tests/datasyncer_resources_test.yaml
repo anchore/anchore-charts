@@ -429,3 +429,19 @@ tests:
                     app: foobar
                 matchLabelKeys:
                   - pod-template-hash
+
+  - it: should fail when dataSyncer.replicaCount is less than 1
+    template: datasyncer_deployment.yaml
+    set:
+      dataSyncer.replicaCount: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: "dataSyncer.replicaCount must be at least 1: the policy engine will not start without the data syncer. To stop automatic data syncing, set anchoreConfig.data_syncer.auto_sync_enabled: false instead."
+
+  - it: should fail when dataSyncer.replicaCount is negative
+    template: datasyncer_deployment.yaml
+    set:
+      dataSyncer.replicaCount: -1
+    asserts:
+      - failedTemplate:
+          errorPattern: "dataSyncer.replicaCount must be at least 1"
