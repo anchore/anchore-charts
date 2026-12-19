@@ -16,6 +16,9 @@ spec:
   # Fail the hook outright if the upgrade command errors; do not let
   # Kubernetes spin up fresh pods to retry (default backoffLimit is 6).
   backoffLimit: 0
+  {{- if ne (.Values.upgradeJob.ttlSecondsAfterFinished | quote) (-1 | quote) }}
+  ttlSecondsAfterFinished: {{ .Values.upgradeJob.ttlSecondsAfterFinished }}
+  {{- end }}
   template:
     metadata:
       name: {{ template "enterprise.upgradeJob.fullname" . }}
