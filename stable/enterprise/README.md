@@ -1350,7 +1350,7 @@ To restore your deployment to using your previous driver configurations:
 
 | Name                                   | Description                                                                                                                                                                  | Value       |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `dataSyncer.replicaCount`              | Number of replicas for the Anchore DataSyncer deployment                                                                                                                     | `1`         |
+| `dataSyncer.replicaCount`              | Number of replicas for the Anchore DataSyncer deployment (must be at least 1; set anchoreConfig.data_syncer.auto_sync_enabled=false to disable syncing)                      | `1`         |
 | `dataSyncer.service.type`              | Service type for Anchore DataSyncer                                                                                                                                          | `ClusterIP` |
 | `dataSyncer.service.port`              | Service port for Anchore DataSyncer                                                                                                                                          | `8778`      |
 | `dataSyncer.service.annotations`       | Annotations for Anchore DataSyncer service                                                                                                                                   | `{}`        |
@@ -1711,6 +1711,10 @@ For the latest updates and features in Anchore Enterprise, see the official [Rel
 - **Major Chart Version Change (e.g., v0.1.2 -> v1.0.0)**: Signifies an incompatible breaking change that necessitates manual intervention, such as updates to your values file or data migrations.
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
+
+### v4.7.1
+
+- `dataSyncer.replicaCount` must now be at least 1. Rendering fails with a clear message when it is set to 0 or lower, because the policy engine cannot start without a running data syncer. To disable automatic feed syncing, set `anchoreConfig.data_syncer.auto_sync_enabled: false` instead.
 
 ### v4.7.0
 
