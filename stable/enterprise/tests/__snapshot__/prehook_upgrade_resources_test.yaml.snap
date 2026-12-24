@@ -6,7 +6,23 @@ migration job should match snapshot:
           - -c
           - |-
             echo "checking destination config..."
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" check /config/dest-config.yaml
+
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" check /config/dest-config.yaml
             echo "migration complete"
         env:
           - name: foo
@@ -110,7 +126,21 @@ migration job should match snapshot:
         name: scale-down-anchore
       - args:
           - |
-            CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
             # Wait for the database to pass the pre-upgrade check, gating on the
             # command's exit code (0 = ready to upgrade). Retry for up to ~5
             # minutes (30 attempts, 10s apart) to absorb transient startup (DB
@@ -189,12 +219,28 @@ migration job should match snapshot analysisArchiveMigration and objectStoreMigr
           - -c
           - |-
             echo "checking destination config..."
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" check /config/dest-config.yaml
+
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" check /config/dest-config.yaml
             echo "running object store migration"
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate /config/config.yaml /config/dest-config.yaml --dontask
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate /config/config.yaml /config/dest-config.yaml --dontask
             echo "running analysis archive migration"
             echo "running in to_analysis_archive mode (migrating source to dest using driver located in dest analysis archive section)"
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate --to-analysis-archive --bucket analysis_archive /config/config.yaml /config/dest-config.yaml --dontask
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate --to-analysis-archive --bucket analysis_archive /config/config.yaml /config/dest-config.yaml --dontask
             echo "migration complete"
         env:
           - name: foo
@@ -298,7 +344,21 @@ migration job should match snapshot analysisArchiveMigration and objectStoreMigr
         name: scale-down-anchore
       - args:
           - |
-            CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
             # Wait for the database to pass the pre-upgrade check, gating on the
             # command's exit code (0 = ready to upgrade). Retry for up to ~5
             # minutes (30 attempts, 10s apart) to absorb transient startup (DB
@@ -377,10 +437,26 @@ migration job should match snapshot analysisArchiveMigration to true:
           - -c
           - |-
             echo "checking destination config..."
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" check /config/dest-config.yaml
+
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" check /config/dest-config.yaml
             echo "running analysis archive migration"
             echo "running in to_analysis_archive mode (migrating source to dest using driver located in dest analysis archive section)"
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate --to-analysis-archive --bucket analysis_archive /config/config.yaml /config/dest-config.yaml --dontask
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate --to-analysis-archive --bucket analysis_archive /config/config.yaml /config/dest-config.yaml --dontask
             echo "migration complete"
         env:
           - name: foo
@@ -484,7 +560,21 @@ migration job should match snapshot analysisArchiveMigration to true:
         name: scale-down-anchore
       - args:
           - |
-            CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
             # Wait for the database to pass the pre-upgrade check, gating on the
             # command's exit code (0 = ready to upgrade). Retry for up to ~5
             # minutes (30 attempts, 10s apart) to absorb transient startup (DB
@@ -563,9 +653,25 @@ migration job should match snapshot objectStoreMigration to true:
           - -c
           - |-
             echo "checking destination config..."
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" check /config/dest-config.yaml
+
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" check /config/dest-config.yaml
             echo "running object store migration"
-             anchore-enterprise-manager objectstorage --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" migrate /config/config.yaml /config/dest-config.yaml --dontask
+            anchore-enterprise-manager objectstorage --db-connect "${CONNSTR}" migrate /config/config.yaml /config/dest-config.yaml --dontask
             echo "migration complete"
         env:
           - name: foo
@@ -669,7 +775,21 @@ migration job should match snapshot objectStoreMigration to true:
         name: scale-down-anchore
       - args:
           - |
-            CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+            uri_encode() {
+              local LC_ALL=C
+              local s="$1"
+              local out=""
+              local i c hex
+              for ((i = 0; i < ${#s}; i++)); do
+                c="${s:i:1}"
+                case "$c" in
+                  [a-zA-Z0-9.~_-]) out+="$c" ;;
+                  *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+                esac
+              done
+              printf '%s' "$out"
+            }
+            CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
             # Wait for the database to pass the pre-upgrade check, gating on the
             # command's exit code (0 = ready to upgrade). Retry for up to ~5
             # minutes (30 attempts, 10s apart) to absorb transient startup (DB
@@ -841,7 +961,21 @@ should render proper initContainers:
   1: |
     - args:
         - |
-          CONNSTR=postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"
+          uri_encode() {
+            local LC_ALL=C
+            local s="$1"
+            local out=""
+            local i c hex
+            for ((i = 0; i < ${#s}; i++)); do
+              c="${s:i:1}"
+              case "$c" in
+                [a-zA-Z0-9.~_-]) out+="$c" ;;
+                *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+              esac
+            done
+            printf '%s' "$out"
+          }
+          CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
           # Wait for the database to pass the pre-upgrade check, gating on the
           # command's exit code (0 = ready to upgrade). Retry for up to ~5
           # minutes (30 attempts, 10s apart) to absorb transient startup (DB

@@ -189,7 +189,11 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern:  anchore-enterprise-manager db --db-connect postgresql:\/\/\"\$\{ANCHORE_DB_USER\}\":\"\$\{ANCHORE_DB_PASSWORD\}\"@\"\$\{ANCHORE_DB_HOST\}\":\"\$\{ANCHORE_DB_PORT\}\"\/\"\$\{ANCHORE_DB_NAME\}\" upgrade --dontask;
+          pattern: anchore-enterprise-manager db --db-connect "\$\{CONNSTR\}" upgrade --dontask;
+        count: 1
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: uri_encode "\$\{ANCHORE_DB_PASSWORD\}"
         count: 1
 
   - it: should render proper database endpoint on entrypoint when ssl is enabled and mode is require
@@ -200,7 +204,11 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern:  anchore-enterprise-manager db --db-use-ssl --db-connect postgresql:\/\/\"\$\{ANCHORE_DB_USER\}\":\"\$\{ANCHORE_DB_PASSWORD\}\"@\"\$\{ANCHORE_DB_HOST\}\":\"\$\{ANCHORE_DB_PORT\}\"\/\"\$\{ANCHORE_DB_NAME\}\"\?sslmode\=require upgrade --dontask;
+          pattern: anchore-enterprise-manager db --db-use-ssl --db-connect "\$\{CONNSTR\}" upgrade --dontask;
+        count: 1
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: CONNSTR="\$\{CONNSTR\}\?sslmode=require"
         count: 1
 
   - it: should render proper database endpoint on entrypoint when ssl is enabled and mode is verify-full
@@ -212,7 +220,11 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern:  anchore-enterprise-manager db --db-use-ssl --db-connect postgresql:\/\/\"\$\{ANCHORE_DB_USER\}\":\"\$\{ANCHORE_DB_PASSWORD\}\"@\"\$\{ANCHORE_DB_HOST\}\":\"\$\{ANCHORE_DB_PORT\}\"\/\"\$\{ANCHORE_DB_NAME\}\"\?sslmode\=verify-full\\&sslrootcert\=\/home\/anchore\/certs\/test-root\.crt upgrade --dontask;
+          pattern: anchore-enterprise-manager db --db-use-ssl --db-connect "\$\{CONNSTR\}" upgrade --dontask;
+        count: 1
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: CONNSTR="\$\{CONNSTR\}\?sslmode=verify-full&sslrootcert=/home/anchore/certs/test-root\.crt"
         count: 1
 
   - it: should render upgradeJob component environment variables

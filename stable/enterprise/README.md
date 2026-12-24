@@ -1712,6 +1712,10 @@ For the latest updates and features in Anchore Enterprise, see the official [Rel
 - **Minor Chart Version Change (e.g., v0.1.2 -> v0.2.0)**: Indicates a significant change to the deployment that does not require manual intervention.
 - **Patch Chart Version Change (e.g., v0.1.2 -> v0.1.3)**: Indicates a backwards-compatible bug fix or documentation update.
 
+### v4.7.1
+
+- Percent-encode database credentials in the pre-upgrade, post-upgrade, and object store migration hook connection strings, so passwords containing URI-reserved characters such as `@`, `:`, `/`, `#`, `%`, `?`, and spaces no longer break database connections during upgrades.
+
 ### v4.7.0
 
 - Deploys Anchore Enterprise v6.4.0. See the [Release Notes](https://docs.anchore.com/current/docs/releasenotes/640/) for more information.

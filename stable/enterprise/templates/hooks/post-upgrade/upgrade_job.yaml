@@ -69,13 +69,21 @@ spec:
           args:
           {{- if not .Values.anchoreConfig.database.ssl }}
             - |
-              {{ print (include "enterprise.doSourceFile" .) }} anchore-enterprise-manager db --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}" upgrade --dontask;
+              {{ print (include "enterprise.doSourceFile" .) }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              anchore-enterprise-manager db --db-connect "${CONNSTR}" upgrade --dontask;
           {{- else if eq .Values.anchoreConfig.database.sslMode "require" }}
             - |
-              {{ print (include "enterprise.doSourceFile" .) }} anchore-enterprise-manager db --db-use-ssl --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"?sslmode={{- .Values.anchoreConfig.database.sslMode }} upgrade --dontask;
+              {{ print (include "enterprise.doSourceFile" .) }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              CONNSTR="${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}"
+              anchore-enterprise-manager db --db-use-ssl --db-connect "${CONNSTR}" upgrade --dontask;
           {{- else }}
             - |
-              {{ print (include "enterprise.doSourceFile" .) }} anchore-enterprise-manager db --db-use-ssl --db-connect postgresql://"${ANCHORE_DB_USER}":"${ANCHORE_DB_PASSWORD}"@"${ANCHORE_DB_HOST}":"${ANCHORE_DB_PORT}"/"${ANCHORE_DB_NAME}"?sslmode={{- .Values.anchoreConfig.database.sslMode -}}\&sslrootcert=/home/anchore/certs/{{- .Values.anchoreConfig.database.sslRootCertFileName }} upgrade --dontask;
+              {{ print (include "enterprise.doSourceFile" .) }}
+              {{- include "enterprise.hookDbConnStr" . | nindent 14 }}
+              CONNSTR="${CONNSTR}?sslmode={{ .Values.anchoreConfig.database.sslMode }}&sslrootcert=/home/anchore/certs/{{ .Values.anchoreConfig.database.sslRootCertFileName }}"
+              anchore-enterprise-manager db --db-use-ssl --db-connect "${CONNSTR}" upgrade --dontask;
           {{- end }}
           envFrom: {{- include "enterprise.common.envFrom" . | nindent 12 }}
           env: {{- include "enterprise.common.environment" (merge (dict "component" $component) .) | nindent 12 }}

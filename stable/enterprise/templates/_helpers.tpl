@@ -249,6 +249,29 @@ Allows sourcing of a specified file in the entrypoint of all containers when .Va
 {{- end }}
 
 {{/*
+Builds a percent-encoded PostgreSQL connection string from the hook container's
+ANCHORE_DB_* environment variables. Uses only bash builtins so credentials supplied
+via existing secrets or env injection are encoded inside the running pod.
+*/}}
+{{- define "enterprise.hookDbConnStr" -}}
+uri_encode() {
+  local LC_ALL=C
+  local s="$1"
+  local out=""
+  local i c hex
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in
+      [a-zA-Z0-9.~_-]) out+="$c" ;;
+      *) printf -v hex '%%%02X' "'$c"; out+="$hex" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+CONNSTR="postgresql://$(uri_encode "${ANCHORE_DB_USER}"):$(uri_encode "${ANCHORE_DB_PASSWORD}")@${ANCHORE_DB_HOST}:${ANCHORE_DB_PORT}/$(uri_encode "${ANCHORE_DB_NAME}")"
+{{- end }}
+
+{{/*
 Render the Anchore service config.yaml body. Shared by the main config configmap
 (anchore_configmap.yaml) and the pre-install/pre-upgrade hook config configmap
 (hooks/hook_configmap.yaml) so the config the hook jobs read can never drift from the
